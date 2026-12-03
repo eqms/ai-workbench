@@ -72,10 +72,34 @@ pub enum WizardField {
     ShellPath,
 }
 
+/// What a mouse click in the wizard hit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WizardHit {
+    /// Footer: "← [Left] Back".
+    Back,
+    /// Footer: "[Enter] Continue / Confirm / Start".
+    Continue,
+    /// Footer: "[Esc] Skip / Cancel".
+    Escape,
+    /// A row of the shell list.
+    Shell(usize),
+    /// The default-backend selector of the tool configuration step.
+    BackendSelector,
+    /// A CLI path field of the tool configuration step (0 = Claude … 7 = LazyGit).
+    Field(usize),
+    /// The "mark as configured" line of the SSH image-paste step.
+    MarkConfigured,
+}
+
 /// Wizard runtime state
 #[derive(Debug, Clone)]
 pub struct WizardState {
     pub visible: bool,
+    /// Clickable areas of the last render, filled by `ui::wizard_ui::render`.
+    pub hit_areas: Vec<(ratatui::layout::Rect, WizardHit)>,
+    /// Step and editing state the areas were recorded for; a click after a
+    /// change but before the next render hits nothing.
+    pub hit_areas_for: Option<(WizardStep, bool)>,
     pub step: WizardStep,
     pub deps: DependencyReport,
 
@@ -200,6 +224,8 @@ impl WizardState {
             } else {
                 available_shells
             },
+            hit_areas: Vec::new(),
+            hit_areas_for: None,
             editing_field: None,
             input_buffer: String::new(),
             backend_selector_focused: true,
@@ -220,6 +246,17 @@ impl WizardState {
         *self = Self::from_deps(DependencyReport::check());
         self.selected_backend = backend;
         self.visible = true;
+    }
+
+    /// What is at screen position `(x, y)`, by the areas of the last render.
+    pub fn hit_test(&self, x: u16, y: u16) -> Option<WizardHit> {
+        if self.hit_areas_for != Some((self.step, self.editing_field.is_some())) {
+            return None;
+        }
+        self.hit_areas
+            .iter()
+            .find(|(r, _)| x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height)
+            .map(|(_, hit)| *hit)
     }
 
     pub fn close(&mut self) {

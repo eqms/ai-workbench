@@ -212,7 +212,7 @@ impl App {
         }
 
         if self.menu.visible {
-            ui::menu::render(frame, area, &self.menu);
+            ui::menu::render(frame, area, &mut self.menu);
         }
 
         if self.dialog.is_active() {
@@ -224,11 +224,11 @@ impl App {
         }
 
         if self.wizard.visible {
-            ui::wizard_ui::render(frame, area, &self.wizard);
+            ui::wizard_ui::render(frame, area, &mut self.wizard);
         }
 
         if self.settings.visible {
-            ui::settings::render(frame, area, &self.settings);
+            ui::settings::render(frame, area, &mut self.settings);
         }
 
         if self.export_chooser.visible {
@@ -246,12 +246,12 @@ impl App {
         }
 
         if self.agent_startup.visible {
-            ui::agent_startup::render(frame, area, &self.agent_startup);
+            ui::agent_startup::render(frame, area, &mut self.agent_startup);
         }
 
         // Backend selection menu (F8), rendered on top
         if self.backend_switch.visible {
-            ui::backend_switch::render(frame, area, &self.backend_switch, self.backend);
+            ui::backend_switch::render(frame, area, &mut self.backend_switch, self.backend);
         }
 
         // Render drag ghost on top of everything

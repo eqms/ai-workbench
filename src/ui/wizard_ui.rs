@@ -8,10 +8,10 @@ use ratatui::{
     Frame,
 };
 
-use crate::setup::wizard::{WizardField, WizardState, WizardStep};
+use crate::setup::wizard::{WizardField, WizardHit, WizardState, WizardStep};
 
 /// Render the installation wizard
-pub fn render(frame: &mut Frame, area: Rect, state: &WizardState) {
+pub fn render(frame: &mut Frame, area: Rect, state: &mut WizardState) {
     // Use the available terminal instead of shrinking a content-heavy wizard
     // to a percentage. The cap keeps it readable on very large displays.
     let popup_width = area.width.saturating_sub(2).min(110);
@@ -55,7 +55,103 @@ pub fn render(frame: &mut Frame, area: Rect, state: &WizardState) {
 
     // Render navigation footer
     render_footer(frame, popup_area, state);
+
+    state.hit_areas = hit_areas(state, popup_area, inner);
+    state.hit_areas_for = Some((state.step, state.editing_field.is_some()));
 }
+
+/// Where the clickable parts were just drawn. Repeats the layouts of the
+/// step renderers; the tests below hold the two together.
+fn hit_areas(state: &WizardState, popup_area: Rect, inner: Rect) -> Vec<(Rect, WizardHit)> {
+    let mut areas = Vec::new();
+
+    // Footer: centered text, each "[Key] label" part is a button.
+    let footer = footer_area(popup_area);
+    let text = footer_text(state);
+    // Same rounding as ratatui's centered alignment: half minus half.
+    let start = footer.x + (footer.width / 2).saturating_sub(text.chars().count() as u16 / 2);
+    let end = footer.x + footer.width;
+    for (label, hit) in [
+        ("← [Left] Back", WizardHit::Back),
+        ("[Enter] Continue →", WizardHit::Continue),
+        ("[Enter] Confirm", WizardHit::Continue),
+        ("[Enter] Start", WizardHit::Continue),
+        ("[Esc] Skip", WizardHit::Escape),
+        ("[Esc] Cancel", WizardHit::Escape),
+    ] {
+        if let Some(byte) = text.find(label) {
+            let x = (start + text[..byte].chars().count() as u16).min(end);
+            let width = (label.chars().count() as u16).min(end - x);
+            areas.push((Rect::new(x, footer.y, width, 1), hit));
+        }
+    }
+
+    // Nothing but the footer while a path is being typed.
+    if state.editing_field.is_some() {
+        return areas;
+    }
+
+    match state.step {
+        WizardStep::ShellSelection => {
+            let chunks = Layout::vertical(SHELL_LAYOUT).split(inner);
+            let rows = (state.available_shells.len() as u16).min(chunks[1].height);
+            for i in 0..rows {
+                let row = Rect::new(chunks[1].x, chunks[1].y + i, chunks[1].width, 1);
+                areas.push((row, WizardHit::Shell(i as usize)));
+            }
+        }
+        WizardStep::ClaudeConfig => {
+            let chunks = Layout::vertical(TOOL_LAYOUT).split(inner);
+            areas.push((chunks[1], WizardHit::BackendSelector));
+            for i in 0..8 {
+                areas.push((chunks[2 + i], WizardHit::Field(i)));
+            }
+        }
+        WizardStep::SshImagePaste => {
+            let chunks = Layout::vertical(SSH_LAYOUT).split(inner);
+            areas.push((chunks[4], WizardHit::MarkConfigured));
+        }
+        _ => {}
+    }
+    // The footer is drawn over the last content row. Content areas end above
+    // it, so a click beside a footer button does not reach a covered row.
+    areas.retain_mut(|(rect, hit)| {
+        if matches!(
+            hit,
+            WizardHit::Back | WizardHit::Continue | WizardHit::Escape
+        ) {
+            return true;
+        }
+        rect.height = rect.height.min(footer.y.saturating_sub(rect.y));
+        rect.height > 0
+    });
+    areas
+}
+
+const SHELL_LAYOUT: [Constraint; 2] = [Constraint::Length(2), Constraint::Min(1)];
+
+const TOOL_LAYOUT: [Constraint; 11] = [
+    Constraint::Length(1), // header
+    Constraint::Length(3), // backend selector
+    Constraint::Length(2), // Claude path
+    Constraint::Length(2), // OpenCode path
+    Constraint::Length(2), // Pi path
+    Constraint::Length(2), // Codex path
+    Constraint::Length(2), // Antigravity path
+    Constraint::Length(2), // Ollama OpenCode path
+    Constraint::Length(2), // Ollama Pi path
+    Constraint::Length(2), // LazyGit path
+    Constraint::Min(1),    // hint
+];
+
+const SSH_LAYOUT: [Constraint; 6] = [
+    Constraint::Length(3),  // header
+    Constraint::Length(2),  // banner
+    Constraint::Length(3),  // detection result
+    Constraint::Length(10), // setup instructions
+    Constraint::Length(3),  // mark configured hint
+    Constraint::Min(0),
+];
 
 fn render_welcome(frame: &mut Frame, area: Rect) {
     let chunks = Layout::vertical([
@@ -309,7 +405,7 @@ fn render_dependencies(frame: &mut Frame, area: Rect, state: &WizardState) {
 }
 
 fn render_shell_selection(frame: &mut Frame, area: Rect, state: &WizardState) {
-    let chunks = Layout::vertical([Constraint::Length(2), Constraint::Min(1)]).split(area);
+    let chunks = Layout::vertical(SHELL_LAYOUT).split(area);
 
     let header = Paragraph::new("Select your preferred shell for the terminal pane:");
     frame.render_widget(header, chunks[0]);
@@ -345,20 +441,7 @@ fn render_shell_selection(frame: &mut Frame, area: Rect, state: &WizardState) {
 fn render_claude_config(frame: &mut Frame, area: Rect, state: &WizardState) {
     use crate::backend::AiBackend;
 
-    let chunks = Layout::vertical([
-        Constraint::Length(1), // header
-        Constraint::Length(3), // backend selector
-        Constraint::Length(2), // Claude path
-        Constraint::Length(2), // OpenCode path
-        Constraint::Length(2), // Pi path
-        Constraint::Length(2), // Codex path
-        Constraint::Length(2), // Antigravity path
-        Constraint::Length(2), // Ollama OpenCode path
-        Constraint::Length(2), // Ollama Pi path
-        Constraint::Length(2), // LazyGit path
-        Constraint::Min(1),    // hint
-    ])
-    .split(area);
+    let chunks = Layout::vertical(TOOL_LAYOUT).split(area);
 
     let header = Paragraph::new("Configure default backend & tool paths:")
         .style(Style::default().add_modifier(Modifier::BOLD));
@@ -639,15 +722,7 @@ fn render_complete(frame: &mut Frame, area: Rect) {
 }
 
 fn render_ssh_image_paste(frame: &mut Frame, area: Rect, state: &WizardState) {
-    let chunks = Layout::vertical([
-        Constraint::Length(3),  // header
-        Constraint::Length(2),  // banner
-        Constraint::Length(3),  // detection result
-        Constraint::Length(10), // setup instructions
-        Constraint::Length(3),  // mark configured hint
-        Constraint::Min(0),
-    ])
-    .split(area);
+    let chunks = Layout::vertical(SSH_LAYOUT).split(area);
 
     // Heading
     let heading = Paragraph::new(vec![
@@ -732,15 +807,17 @@ fn render_ssh_image_paste(frame: &mut Frame, area: Rect, state: &WizardState) {
     frame.render_widget(mark, chunks[4]);
 }
 
-fn render_footer(frame: &mut Frame, popup_area: Rect, state: &WizardState) {
-    let footer_area = Rect::new(
+fn footer_area(popup_area: Rect) -> Rect {
+    Rect::new(
         popup_area.x + 1,
-        popup_area.y + popup_area.height - 2,
-        popup_area.width - 2,
+        popup_area.y + popup_area.height.saturating_sub(2),
+        popup_area.width.saturating_sub(2),
         1,
-    );
+    )
+}
 
-    let nav_text = match state.step {
+fn footer_text(state: &WizardState) -> &'static str {
+    match state.step {
         WizardStep::Welcome => "[Esc] Skip  [Enter] Continue →",
         WizardStep::Complete => "[Enter] Start",
         _ => {
@@ -750,10 +827,144 @@ fn render_footer(frame: &mut Frame, popup_area: Rect, state: &WizardState) {
                 "← [Left] Back  [Enter] Continue →  [Esc] Cancel"
             }
         }
-    };
+    }
+}
 
-    let footer = Paragraph::new(nav_text)
+fn render_footer(frame: &mut Frame, popup_area: Rect, state: &WizardState) {
+    let footer_area = footer_area(popup_area);
+    let footer = Paragraph::new(footer_text(state))
         .style(Style::default().fg(Color::DarkGray))
         .alignment(ratatui::layout::Alignment::Center);
     frame.render_widget(footer, footer_area);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn draw(state: &mut WizardState) -> Vec<String> {
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 40)).unwrap();
+        terminal.draw(|f| render(f, f.area(), state)).unwrap();
+        let buffer = terminal.backend().buffer().clone();
+        (0..buffer.area.height)
+            .map(|y| {
+                (0..buffer.area.width)
+                    .map(|x| buffer[(x, y)].symbol().to_string())
+                    .collect()
+            })
+            .collect()
+    }
+
+    fn text_at(screen: &[String], rect: Rect) -> String {
+        screen[rect.y as usize]
+            .chars()
+            .skip(rect.x as usize)
+            .take(rect.width as usize)
+            .collect()
+    }
+
+    fn area_of(state: &WizardState, hit: WizardHit) -> Rect {
+        state
+            .hit_areas
+            .iter()
+            .find(|(_, h)| *h == hit)
+            .map(|(r, _)| *r)
+            .unwrap_or_else(|| panic!("no area for {hit:?}"))
+    }
+
+    fn at_step(step: WizardStep) -> WizardState {
+        let mut state = WizardState::default();
+        state.visible = true;
+        state.step = step;
+        state
+    }
+
+    #[test]
+    fn footer_buttons_sit_on_their_labels() {
+        let mut state = at_step(WizardStep::Welcome);
+        let screen = draw(&mut state);
+        assert_eq!(
+            text_at(&screen, area_of(&state, WizardHit::Escape)),
+            "[Esc] Skip"
+        );
+        assert_eq!(
+            text_at(&screen, area_of(&state, WizardHit::Continue)),
+            "[Enter] Continue →"
+        );
+
+        let mut state = at_step(WizardStep::Dependencies);
+        let screen = draw(&mut state);
+        assert_eq!(
+            text_at(&screen, area_of(&state, WizardHit::Back)),
+            "← [Left] Back"
+        );
+        assert_eq!(
+            text_at(&screen, area_of(&state, WizardHit::Escape)),
+            "[Esc] Cancel"
+        );
+        let rect = area_of(&state, WizardHit::Continue);
+        assert_eq!(state.hit_test(rect.x, rect.y), Some(WizardHit::Continue));
+        assert_eq!(state.hit_test(0, 0), None);
+    }
+
+    #[test]
+    fn step_rows_sit_on_their_content() {
+        let mut state = at_step(WizardStep::ShellSelection);
+        state.available_shells = vec!["/bin/aaa".into(), "/bin/bbb".into()];
+        let screen = draw(&mut state);
+        assert!(text_at(&screen, area_of(&state, WizardHit::Shell(1))).contains("/bin/bbb"));
+
+        let mut state = at_step(WizardStep::ClaudeConfig);
+        let screen = draw(&mut state);
+        assert!(text_at(&screen, area_of(&state, WizardHit::Field(0))).contains("Claude CLI"));
+        assert!(text_at(&screen, area_of(&state, WizardHit::Field(7))).contains("LazyGit"));
+
+        let mut state = at_step(WizardStep::SshImagePaste);
+        let screen = draw(&mut state);
+        let rect = area_of(&state, WizardHit::MarkConfigured);
+        let shown: String = (0..rect.height)
+            .map(|i| text_at(&screen, Rect::new(rect.x, rect.y + i, rect.width, 1)))
+            .collect();
+        assert!(shown.contains("[m]"), "{shown:?}");
+    }
+
+    #[test]
+    fn content_areas_end_above_the_footer_and_follow_the_step() {
+        // 14 rows: the tool configuration does not fit, fields reach the footer.
+        let mut state = at_step(WizardStep::ClaudeConfig);
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 14)).unwrap();
+        terminal.draw(|f| render(f, f.area(), &mut state)).unwrap();
+        let footer_y = area_of(&state, WizardHit::Continue).y;
+        for (rect, hit) in &state.hit_areas {
+            if matches!(hit, WizardHit::Field(_) | WizardHit::BackendSelector) {
+                assert!(
+                    rect.y + rect.height <= footer_y,
+                    "{hit:?} covers the footer"
+                );
+            }
+        }
+        assert_eq!(state.hit_test(2, footer_y), None);
+
+        // After a step change the old areas answer nothing until redrawn.
+        let rect = area_of(&state, WizardHit::Continue);
+        state.step = WizardStep::Confirmation;
+        assert_eq!(state.hit_test(rect.x, rect.y), None);
+    }
+
+    #[test]
+    fn while_a_path_is_typed_only_the_footer_is_clickable() {
+        let mut state = at_step(WizardStep::ClaudeConfig);
+        state.start_editing(WizardField::ClaudePath);
+        let screen = draw(&mut state);
+        assert!(state
+            .hit_areas
+            .iter()
+            .all(|(_, hit)| matches!(hit, WizardHit::Continue | WizardHit::Escape)));
+        assert_eq!(
+            text_at(&screen, area_of(&state, WizardHit::Continue)),
+            "[Enter] Confirm"
+        );
+    }
 }

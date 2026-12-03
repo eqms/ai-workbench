@@ -335,6 +335,26 @@ Open files in external applications:
 5. Enter or y to copy to Claude, Ctrl+C to copy to System Clipboard
 6. Esc to cancel
 
+#### Dialogs and Menus (Mouse)
+
+Every dialog can be operated with the mouse as well as with the keyboard.
+
+| Dialog | Mouse |
+|--------|-------|
+| AI backend menu (startup, F8) | Click highlights a backend, a click on the highlighted one starts it; the "Remember choice" checkbox and Enter / Esc in the footer are clickable |
+| Claude start dialog, startup options of the other agents | Options, sections and the footer buttons are clickable |
+| Settings (Shift+F8) | Tabs, rows, dropdown entries, "Save & Close" / "Close"; wheel moves the selection |
+| File menu (F9) | A click on an entry runs it |
+| Fuzzy finder (Ctrl+P) | Click selects, second click opens; wheel moves the selection |
+| Setup wizard | Footer buttons, shell list, backend selector, path fields |
+| Input dialogs | "Enter: Confirm" / "Esc: Cancel" are buttons; a click in the text places the cursor |
+| Confirmations, update dialog | Buttons |
+
+Two rules hold throughout. In a list, the first click selects a row and a click
+on the selected row activates it. A click outside closes a dialog only where
+closing is harmless: the startup dialogs ignore it, because closing them starts
+the agent.
+
 #### Mouse Selection (Click & Drag)
 1. Click and drag in Terminal or Preview panes to select text character-by-character
 2. Release to automatically copy selection to System Clipboard
@@ -911,6 +931,26 @@ Dateien in externen Anwendungen öffnen:
 4. g/G zum Springen an Anfang/Ende des Buffers
 5. Enter oder y zum Kopieren an Claude, Ctrl+C ins System-Clipboard
 6. Esc zum Abbrechen
+
+#### Dialoge und Menüs (Maus)
+
+Jeder Dialog lässt sich neben der Tastatur auch mit der Maus bedienen.
+
+| Dialog | Maus |
+|--------|------|
+| AI-Backend-Menü (Start, F8) | Klick markiert ein Backend, ein Klick auf das markierte startet es; das Kästchen „Remember choice“ sowie Enter / Esc in der Fußzeile sind anklickbar |
+| Claude-Startdialog, Startoptionen der anderen Agenten | Optionen, Sektionen und die Schaltflächen der Fußzeile sind anklickbar |
+| Einstellungen (Shift+F8) | Reiter, Zeilen, Einträge der Auswahlliste, „Save & Close“ / „Close“; das Mausrad bewegt die Auswahl |
+| Dateimenü (F9) | Ein Klick auf einen Eintrag führt ihn aus |
+| Fuzzy-Finder (Ctrl+P) | Klick wählt aus, zweiter Klick öffnet; das Mausrad bewegt die Auswahl |
+| Einrichtungsassistent | Schaltflächen der Fußzeile, Shell-Liste, Backend-Auswahl, Pfadfelder |
+| Eingabedialoge | „Enter: Confirm“ / „Esc: Cancel“ sind Schaltflächen; ein Klick in den Text setzt den Cursor |
+| Bestätigungen, Update-Dialog | Schaltflächen |
+
+Zwei Regeln gelten durchgehend. In einer Liste wählt der erste Klick eine Zeile
+aus, ein Klick auf die ausgewählte Zeile löst sie aus. Ein Klick neben den
+Dialog schließt ihn nur dort, wo das folgenlos ist: Die Startdialoge ignorieren
+ihn, weil ihr Schließen den Agenten startet.
 
 #### Maus-Auswahl (Klicken & Ziehen)
 1. In Terminal- oder Vorschau-Bereichen klicken und ziehen für zeichenweise Auswahl

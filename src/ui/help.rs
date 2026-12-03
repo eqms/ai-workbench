@@ -764,6 +764,19 @@ fn help_content() -> Vec<Line<'static>> {
             Style::default().fg(Color::DarkGray),
         )),
         Line::from(""),
+        Line::from(Span::styled(
+            "Dialogs and Menus (Mouse)",
+            Style::default()
+                .fg(Color::Yellow)
+                .add_modifier(Modifier::BOLD),
+        )),
+        Line::from(""),
+        Line::from("  Every dialog and menu is clickable: rows, tabs,"),
+        Line::from("  checkboxes and the keys named in a footer."),
+        Line::from("  In a list the first click selects a row, a click on"),
+        Line::from("  the selected row activates it. The wheel moves the"),
+        Line::from("  selection in Settings and the fuzzy finder."),
+        Line::from(""),
         // Mouse Selection
         Line::from(Span::styled(
             "Mouse Selection (Click & Drag)",

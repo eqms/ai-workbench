@@ -102,7 +102,7 @@ ai-workbench ollama-pi         # Pi via Ollama launch
 - **Settings text fields support cursor navigation** — `←/→`, `Home`/`End`, `Delete`, `Backspace`, and `Ctrl+V` / `Cmd+V` paste in Shift+F8 input fields
 - **Shortcut check** - `ai-workbench --shortcut-diag` and the end of the F12 help list keys a terminal host (Herdr) takes for itself, so a workbench shortcut that silently does nothing is found instead of guessed; the setup wizard recommends Herdr and shows the collisions
 - **Agent status for terminal hosts** - Herdr and other hosts that speak the program status protocol (OSC 7501) list the agent in the AI pane, with its working / blocked / idle state
-- Mouse and keyboard navigation throughout
+- Mouse and keyboard navigation throughout — every dialog and menu (backend menu, startup options, Settings, file menu, fuzzy finder, setup wizard, input dialogs) is clickable
 
 ### Quick Start
 
@@ -317,7 +317,7 @@ ai-workbench ollama-pi         # Pi via Ollama launch
 - **Einstellungs-Textfelder mit Cursor-Navigation** — `←/→`, `Home`/`End`, `Delete`, `Backspace` und `Ctrl+V` / `Cmd+V` Einfügen in Shift+F8-Eingabefeldern
 - **Tastenkürzel-Prüfung** - `ai-workbench --shortcut-diag` und das Ende der F12-Hilfe listen Tasten auf, die ein Terminal-Host (Herdr) für sich beansprucht; ein stumm wirkungsloses Workbench-Kürzel wird so gefunden statt erraten. Der Einrichtungsassistent empfiehlt Herdr und zeigt die Kollisionen
 - **Agent-Status für Terminal-Hosts** - Herdr und andere Hosts, die das Program-Status-Protokoll (OSC 7501) sprechen, führen den Agenten im AI-Bereich in ihrer Agent-Liste, mit Zustand Arbeitet / Blockiert / Leerlauf
-- Maus- und Tastaturnavigation durchgehend
+- Maus- und Tastaturnavigation durchgehend — jeder Dialog und jedes Menü (Backend-Menü, Startoptionen, Einstellungen, Dateimenü, Fuzzy-Finder, Einrichtungsassistent, Eingabedialoge) ist anklickbar
 
 ### Schnellstart
 

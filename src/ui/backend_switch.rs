@@ -6,6 +6,12 @@
 //! shown and confirmed explicitly: F8 / ↑↓ / j k move the highlight, Enter
 //! applies the selection (respawning the AI pane), Esc cancels without a switch.
 //!
+//! Mouse: a click on a row highlights it, a click on the highlighted row
+//! applies it; the checkbox and the footer's Enter / Esc entries are clickable.
+//! A click outside cancels the F8 menu but is ignored by the startup launcher,
+//! where "cancel" means "start the last-used backend" — not something a stray
+//! click should do.
+//!
 //! State follows the same `visible + selected: usize` pattern as
 //! [`crate::ui::permission_mode::PermissionModeState`].
 
@@ -19,6 +25,34 @@ use ratatui::{
 
 use crate::backend::AiBackend;
 
+/// What a mouse click in the menu hit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuClick {
+    /// A backend row, by index into [`AiBackend::all`].
+    Backend(usize),
+    /// The "remember this choice" checkbox (startup only).
+    Remember,
+    Confirm,
+    Cancel,
+    /// Inside the popup, on nothing clickable.
+    Inside,
+    Outside,
+}
+
+/// Screen areas of the clickable controls, recorded by the last render.
+#[derive(Debug, Clone, Default)]
+struct HitAreas {
+    popup: Rect,
+    list: Rect,
+    remember: Rect,
+    confirm: Rect,
+    cancel: Rect,
+}
+
+fn contains(rect: Rect, x: u16, y: u16) -> bool {
+    x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height
+}
+
 /// State for the F8 backend-selection menu.
 #[derive(Debug, Clone, Default)]
 pub struct BackendSwitchState {
@@ -31,6 +65,7 @@ pub struct BackendSwitchState {
     /// launcher is turned off (`ui.choose_backend_at_startup = false`) and later
     /// starts resume the last-used backend directly.
     pub remember: bool,
+    hit_areas: HitAreas,
 }
 
 impl BackendSwitchState {
@@ -39,6 +74,9 @@ impl BackendSwitchState {
         self.visible = true;
         self.startup = false;
         self.remember = false;
+        // Areas of an earlier menu (the launcher has a checkbox row, F8 has
+        // none) must not answer a click before the first render.
+        self.hit_areas = HitAreas::default();
         self.selected = AiBackend::all()
             .iter()
             .position(|b| *b == current)
@@ -76,6 +114,46 @@ impl BackendSwitchState {
         self.selected = (self.selected + len - 1) % len;
     }
 
+    /// What is at screen position `(x, y)`, by the areas of the last render.
+    pub fn hit_test(&self, x: u16, y: u16) -> MenuClick {
+        let areas = &self.hit_areas;
+        if areas.popup.width == 0 {
+            // Not rendered yet: nothing to hit, and no reason to cancel.
+            return MenuClick::Inside;
+        }
+        if !contains(areas.popup, x, y) {
+            return MenuClick::Outside;
+        }
+        if contains(areas.list, x, y) {
+            let index = (y - areas.list.y) as usize;
+            if index < AiBackend::all().len() {
+                return MenuClick::Backend(index);
+            }
+        }
+        if contains(areas.remember, x, y) {
+            return MenuClick::Remember;
+        }
+        if contains(areas.confirm, x, y) {
+            return MenuClick::Confirm;
+        }
+        if contains(areas.cancel, x, y) {
+            return MenuClick::Cancel;
+        }
+        MenuClick::Inside
+    }
+
+    /// Highlight the clicked row. Returns true when it already was the
+    /// highlighted one — the caller then applies it, so a second click on a
+    /// row acts like Enter.
+    pub fn click_backend(&mut self, index: usize) -> bool {
+        if index >= AiBackend::all().len() {
+            return false;
+        }
+        let again = self.selected == index;
+        self.selected = index;
+        again
+    }
+
     /// The backend currently under the highlight.
     pub fn selected_backend(&self) -> AiBackend {
         AiBackend::all()
@@ -102,7 +180,7 @@ fn backend_description(backend: AiBackend) -> &'static str {
 
 /// Render the backend-selection menu. `active` is the backend currently
 /// driving the AI pane (marked "← active"); `state.selected` is the highlight.
-pub fn render(frame: &mut Frame, area: Rect, state: &BackendSwitchState, active: AiBackend) {
+pub fn render(frame: &mut Frame, area: Rect, state: &mut BackendSwitchState, active: AiBackend) {
     if !state.visible {
         return;
     }
@@ -190,6 +268,10 @@ pub fn render(frame: &mut Frame, area: Rect, state: &BackendSwitchState, active:
         items.push(ListItem::new(Line::from(spans)));
     }
     frame.render_widget(List::new(items), chunks[1]);
+    state.hit_areas.popup = popup_area;
+    state.hit_areas.list = chunks[1];
+    // Zero-height outside the startup launcher, so it never matches there.
+    state.hit_areas.remember = chunks[2];
 
     if state.startup {
         let (mark, mark_style) = if state.remember {
@@ -230,6 +312,17 @@ pub fn render(frame: &mut Frame, area: Rect, state: &BackendSwitchState, active:
         ));
         footer_spans.push(Span::raw(" Remember  "));
     }
+    // Enter and Esc are clickable: key cap plus label, located by the width
+    // of what precedes them in the footer line (all single-width characters).
+    let width_of =
+        |spans: &[Span]| -> u16 { spans.iter().map(|s| s.content.chars().count() as u16).sum() };
+    let footer = chunks[3];
+    let footer_rect = |from: u16, width: u16| {
+        let x = footer.x.saturating_add(from);
+        let end = (footer.x + footer.width).max(x);
+        Rect::new(x, footer.y, width.min(end - x), footer.height.min(1))
+    };
+    let confirm_from = width_of(&footer_spans);
     footer_spans.extend([
         Span::styled(" Enter ", Style::default().bg(Color::Cyan).fg(Color::Black)),
         Span::raw(if state.startup {
@@ -237,6 +330,10 @@ pub fn render(frame: &mut Frame, area: Rect, state: &BackendSwitchState, active:
         } else {
             " Switch  "
         }),
+    ]);
+    let cancel_from = width_of(&footer_spans);
+    state.hit_areas.confirm = footer_rect(confirm_from, cancel_from - confirm_from);
+    footer_spans.extend([
         Span::styled(
             " Esc ",
             Style::default().bg(Color::DarkGray).fg(Color::White),
@@ -247,12 +344,79 @@ pub fn render(frame: &mut Frame, area: Rect, state: &BackendSwitchState, active:
             " Cancel"
         }),
     ]);
+    state.hit_areas.cancel = footer_rect(cancel_from, width_of(&footer_spans) - cancel_from);
     frame.render_widget(Paragraph::new(Line::from(footer_spans)), chunks[3]);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn rendered(startup: bool) -> BackendSwitchState {
+        use ratatui::{backend::TestBackend, Terminal};
+        let mut state = BackendSwitchState::default();
+        if startup {
+            state.open_startup(AiBackend::Claude);
+        } else {
+            state.open(AiBackend::Claude);
+        }
+        let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        terminal
+            .draw(|frame| render(frame, frame.area(), &mut state, AiBackend::Claude))
+            .unwrap();
+        state
+    }
+
+    fn center(rect: Rect) -> (u16, u16) {
+        (rect.x + rect.width / 2, rect.y)
+    }
+
+    #[test]
+    fn every_control_of_the_launcher_is_clickable() {
+        let state = rendered(true);
+        let areas = state.hit_areas.clone();
+        for i in 0..AiBackend::all().len() {
+            let hit = state.hit_test(areas.list.x + 3, areas.list.y + i as u16);
+            assert_eq!(hit, MenuClick::Backend(i));
+        }
+        let (x, y) = center(areas.remember);
+        assert_eq!(state.hit_test(x, y), MenuClick::Remember);
+        let (x, y) = center(areas.confirm);
+        assert_eq!(state.hit_test(x, y), MenuClick::Confirm);
+        let (x, y) = center(areas.cancel);
+        assert_eq!(state.hit_test(x, y), MenuClick::Cancel);
+        assert_eq!(state.hit_test(0, 0), MenuClick::Outside);
+        // Reopened as F8 menu, not yet drawn: the launcher's areas are gone.
+        let mut reopened = state.clone();
+        reopened.open(AiBackend::Claude);
+        let (x, y) = center(areas.remember);
+        assert_eq!(reopened.hit_test(x, y), MenuClick::Inside);
+        assert_eq!(reopened.hit_test(0, 0), MenuClick::Inside);
+        assert_eq!(
+            state.hit_test(areas.popup.x, areas.popup.y),
+            MenuClick::Inside
+        );
+    }
+
+    #[test]
+    fn the_f8_menu_has_no_checkbox_to_click() {
+        let state = rendered(false);
+        let areas = state.hit_areas.clone();
+        assert_eq!(areas.remember.height, 0);
+        let (x, y) = center(areas.confirm);
+        assert_eq!(state.hit_test(x, y), MenuClick::Confirm);
+    }
+
+    #[test]
+    fn a_second_click_on_the_same_row_confirms() {
+        let mut state = BackendSwitchState::default();
+        state.open(AiBackend::all()[0]);
+        assert!(!state.click_backend(2));
+        assert_eq!(state.selected, 2);
+        assert!(state.click_backend(2));
+        assert!(!state.click_backend(99));
+        assert_eq!(state.selected, 2);
+    }
 
     #[test]
     fn open_highlights_active_backend() {
@@ -323,7 +487,7 @@ mod tests {
         let backend = ratatui::backend::TestBackend::new(110, 20);
         let mut terminal = ratatui::Terminal::new(backend).unwrap();
         terminal
-            .draw(|f| render(f, f.area(), state, AiBackend::Claude))
+            .draw(|f| render(f, f.area(), &mut state.clone(), AiBackend::Claude))
             .unwrap();
         let buffer = terminal.backend().buffer().clone();
         (0..buffer.area.height)

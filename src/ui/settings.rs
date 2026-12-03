@@ -194,10 +194,56 @@ impl AppDropdownState {
     }
 }
 
+/// Screen areas of the clickable parts, recorded by the last render.
+#[derive(Debug, Clone, Default)]
+struct HitAreas {
+    popup: Rect,
+    /// One area per category tab, in [`SettingsCategory::all`] order.
+    tabs: Vec<Rect>,
+    /// The rows of the settings list; row 0 shows item `list_offset`.
+    list: Rect,
+    list_offset: usize,
+    /// "s: Save & Close" and "Esc: Close" in the footer (empty while editing).
+    save: Rect,
+    close: Rect,
+    /// Border and item rows of the app dropdown, when it is open.
+    dropdown_popup: Rect,
+    dropdown_list: Rect,
+    /// What the areas were recorded for: category, editing, dropdown open.
+    /// A click that arrives after the state changed but before the next
+    /// render must not be resolved against them.
+    rendered: Option<(SettingsCategory, bool, bool)>,
+}
+
+/// What a mouse click in the settings asks the caller to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettingsClick {
+    /// Same as Enter: edit or toggle the selected row, pick the dropdown
+    /// entry, or finish the edit in progress.
+    Activate,
+    /// Same as `s`: save and close.
+    Save,
+    /// Same as Esc.
+    Close,
+    /// Handled here, or a click on nothing.
+    Handled,
+}
+
+fn contains(rect: Rect, x: u16, y: u16) -> bool {
+    x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height
+}
+
+/// Footer text while neither editing nor choosing from a dropdown.
+const FOOTER_NORMAL: &str =
+    "Tab: Category │ j/k: Navigate │ Enter: Edit │ Space: Toggle │ s: Save & Close │ Esc: Close";
+/// Footer text while a field is being edited.
+const FOOTER_EDITING: &str = "Enter: Save │ Esc: Cancel │ Ctrl+V: Paste";
+
 /// Settings menu state
 #[derive(Debug, Clone)]
 pub struct SettingsState {
     pub visible: bool,
+    hit_areas: HitAreas,
     pub category: SettingsCategory,
     pub selected_idx: usize,
     pub editing: Option<SettingsField>,
@@ -280,6 +326,7 @@ impl Default for SettingsState {
     fn default() -> Self {
         Self {
             visible: false,
+            hit_areas: HitAreas::default(),
             category: SettingsCategory::General,
             selected_idx: 0,
             editing: None,
@@ -489,6 +536,7 @@ impl SettingsState {
         self.selected_idx = 0;
         self.editing = None;
         self.dropdown = None;
+        self.hit_areas = HitAreas::default();
 
         // Detect installed apps once
         if !self.apps_detected {
@@ -514,6 +562,96 @@ impl SettingsState {
     pub fn prev_category(&mut self) {
         self.category = self.category.prev();
         self.selected_idx = 0;
+    }
+
+    /// Apply a mouse click at `(x, y)`, by the areas of the last render.
+    ///
+    /// A tab switches the category. A row is selected by the first click and
+    /// activated by a click while selected. While a field is being edited a
+    /// click elsewhere in the dialog finishes the edit, as Enter does; a click
+    /// outside the dialog is then ignored rather than discarding the input.
+    pub fn click(&mut self, x: u16, y: u16) -> SettingsClick {
+        let areas = self.hit_areas.clone();
+        let now = (
+            self.category,
+            self.editing.is_some(),
+            self.dropdown.is_some(),
+        );
+        if areas.rendered != Some(now) {
+            return SettingsClick::Handled;
+        }
+        if let Some(dropdown) = self.dropdown.as_mut() {
+            if contains(areas.dropdown_list, x, y) {
+                let index = dropdown.scroll_offset + (y - areas.dropdown_list.y) as usize;
+                if index < dropdown.items.len() {
+                    dropdown.selected_idx = index;
+                    return SettingsClick::Activate;
+                }
+            } else if !contains(areas.dropdown_popup, x, y) {
+                self.dropdown = None;
+            }
+            return SettingsClick::Handled;
+        }
+
+        let inside = contains(areas.popup, x, y);
+        let row = contains(areas.list, x, y)
+            .then(|| areas.list_offset + (y - areas.list.y) as usize)
+            .filter(|index| *index < self.item_count());
+
+        if self.editing.is_some() {
+            // The footer's "Esc: Cancel" discards; any other click in the
+            // dialog away from the edited row finishes the edit.
+            return if contains(areas.close, x, y) {
+                SettingsClick::Close
+            } else if inside && row != Some(self.selected_idx) {
+                SettingsClick::Activate
+            } else {
+                SettingsClick::Handled
+            };
+        }
+        if !inside {
+            return SettingsClick::Close;
+        }
+        if let Some(tab) = areas.tabs.iter().position(|rect| contains(*rect, x, y)) {
+            if let Some(category) = SettingsCategory::all().get(tab) {
+                if *category != self.category {
+                    self.category = *category;
+                    self.selected_idx = 0;
+                }
+            }
+            return SettingsClick::Handled;
+        }
+        if let Some(index) = row {
+            if self.selected_idx == index {
+                return SettingsClick::Activate;
+            }
+            self.selected_idx = index;
+            return SettingsClick::Handled;
+        }
+        if contains(areas.save, x, y) {
+            return SettingsClick::Save;
+        }
+        if contains(areas.close, x, y) {
+            return SettingsClick::Close;
+        }
+        SettingsClick::Handled
+    }
+
+    /// Mouse wheel: move the selection (or the dropdown's) by one row.
+    pub fn scroll(&mut self, down: bool) {
+        if self.has_dropdown() {
+            if down {
+                self.dropdown_move_down();
+            } else {
+                self.dropdown_move_up();
+            }
+        } else if self.editing.is_none() {
+            if down {
+                self.move_down();
+            } else {
+                self.move_up();
+            }
+        }
     }
 
     pub fn item_count(&self) -> usize {
@@ -1045,7 +1183,7 @@ impl SettingsState {
 }
 
 /// Render the settings menu
-pub fn render(frame: &mut Frame, area: Rect, state: &SettingsState) {
+pub fn render(frame: &mut Frame, area: Rect, state: &mut SettingsState) {
     // Create centered popup (70% width, 80% height)
     let popup_width = (area.width as f32 * 0.7) as u16;
     let popup_height = (area.height as f32 * 0.8) as u16;
@@ -1081,6 +1219,134 @@ pub fn render(frame: &mut Frame, area: Rect, state: &SettingsState) {
     if state.dropdown.is_some() {
         render_app_dropdown(frame, popup_area, state);
     }
+
+    state.hit_areas = hit_areas(state, popup_area, layout[0], layout[1], layout[2]);
+}
+
+/// Where the clickable parts were just drawn. Mirrors the geometry of the
+/// render functions; `click_areas_sit_on_the_text_they_stand_for` holds the
+/// two together.
+fn hit_areas(
+    state: &SettingsState,
+    popup: Rect,
+    tabs_area: Rect,
+    content: Rect,
+    footer: Rect,
+) -> HitAreas {
+    // Start column of a `width` wide text centered in `area`.
+    // Same rounding as ratatui's centered alignment: half minus half.
+    let centered = |area: Rect, width: u16| area.x + (area.width / 2).saturating_sub(width / 2);
+    let clip = |x: u16, width: u16, y: u16, area: Rect| {
+        let end = area.x + area.width;
+        let x = x.min(end);
+        Rect::new(x, y, width.min(end - x), area.height.min(1))
+    };
+
+    let widths: Vec<u16> = SettingsCategory::all()
+        .iter()
+        .map(|c| c.title().chars().count() as u16 + 2)
+        .collect();
+    let mut x = centered(tabs_area, widths.iter().sum());
+    let mut tabs = Vec::new();
+    for width in widths {
+        tabs.push(clip(x, width, tabs_area.y, tabs_area));
+        x = x.saturating_add(width);
+    }
+
+    let (list, list_offset) = match state.category {
+        SettingsCategory::About => (Rect::default(), 0),
+        // Banner (3 rows) and a blank row above the list, see `render_ssh`.
+        SettingsCategory::Ssh => (
+            Rect::new(
+                content.x,
+                content.y.saturating_add(4),
+                content.width,
+                content.height.saturating_sub(4),
+            ),
+            0,
+        ),
+        SettingsCategory::Document => (content, document_offset(state, content)),
+        _ => (content, 0),
+    };
+
+    let mut areas = HitAreas {
+        popup,
+        tabs,
+        list,
+        list_offset,
+        rendered: Some((
+            state.category,
+            state.editing.is_some(),
+            state.dropdown.is_some(),
+        )),
+        ..HitAreas::default()
+    };
+
+    if let Some(dropdown) = &state.dropdown {
+        areas.dropdown_popup = dropdown_area(popup, dropdown.items.len());
+        areas.dropdown_list = Block::default()
+            .borders(Borders::ALL)
+            .inner(areas.dropdown_popup);
+    } else if footer.height >= 2 {
+        // The footer text sits below the block's top border, centered.
+        let editing = state.editing.is_some();
+        let text = if editing {
+            FOOTER_EDITING
+        } else {
+            FOOTER_NORMAL
+        };
+        let start = centered(footer, text.chars().count() as u16);
+        let part = |label: &str| match text.find(label) {
+            Some(byte) => clip(
+                start.saturating_add(text[..byte].chars().count() as u16),
+                label.chars().count() as u16,
+                footer.y + 1,
+                footer,
+            ),
+            None => Rect::default(),
+        };
+        if editing {
+            // "Enter: Save" needs no area: any click away from the edited
+            // row finishes the edit. Only cancelling is a distinct action.
+            areas.close = part("Esc: Cancel");
+        } else {
+            areas.save = part("s: Save & Close");
+            areas.close = part("Esc: Close");
+        }
+    }
+    areas
+}
+
+/// First row shown of the Document list. It moves only as far as needed to
+/// keep the selection in view, starting from where the last render left it:
+/// a row the user just clicked must still be under the pointer for the second
+/// click.
+fn document_offset(state: &SettingsState, area: Rect) -> usize {
+    let visible = (area.height as usize).max(1);
+    let previous = match state.hit_areas.rendered {
+        Some((SettingsCategory::Document, _, _)) => state.hit_areas.list_offset,
+        _ => 0,
+    };
+    let offset = previous.min(state.item_count().saturating_sub(visible));
+    if state.selected_idx < offset {
+        state.selected_idx
+    } else if state.selected_idx >= offset + visible {
+        state.selected_idx + 1 - visible
+    } else {
+        offset
+    }
+}
+
+/// Area of the app dropdown, centered over the settings popup.
+fn dropdown_area(popup_area: Rect, item_count: usize) -> Rect {
+    let width = popup_area.width.saturating_sub(8).min(60);
+    let height = item_count.min(AppDropdownState::MAX_VISIBLE) as u16 + 2; // borders
+    Rect::new(
+        popup_area.x + (popup_area.width.saturating_sub(width)) / 2,
+        popup_area.y + (popup_area.height.saturating_sub(height)) / 2,
+        width,
+        height,
+    )
 }
 
 fn render_category_tabs(frame: &mut Frame, area: Rect, state: &SettingsState) {
@@ -1621,8 +1887,7 @@ fn render_document(frame: &mut Frame, area: Rect, state: &SettingsState) {
 
     // The list has more rows than a small terminal shows: keep the selected
     // row in view instead of letting the tail fall off the dialog.
-    let visible = (area.height as usize).max(1);
-    let offset = (state.selected_idx + 1).saturating_sub(visible);
+    let offset = document_offset(state, area);
     let items: Vec<ListItem<'static>> = items.into_iter().skip(offset).collect();
 
     let list = create_settings_list(items);
@@ -1668,9 +1933,9 @@ fn render_footer(frame: &mut Frame, area: Rect, state: &SettingsState) {
     let text = if state.dropdown.is_some() {
         "j/k: Navigate │ Enter: Select │ Esc: Cancel"
     } else if state.editing.is_some() {
-        "Enter: Save │ Esc: Cancel │ Ctrl+V: Paste"
+        FOOTER_EDITING
     } else {
-        "Tab: Category │ j/k: Navigate │ Enter: Edit │ Space: Toggle │ s: Save & Close │ Esc: Close"
+        FOOTER_NORMAL
     };
 
     let footer = Paragraph::new(text)
@@ -1700,16 +1965,8 @@ fn render_app_dropdown(frame: &mut Frame, popup_area: Rect, state: &SettingsStat
         _ => &state.browser,
     };
 
-    // Calculate dropdown dimensions
-    let dd_width = popup_area.width.saturating_sub(8).min(60);
     let visible_items = dd.items.len().min(AppDropdownState::MAX_VISIBLE);
-    let dd_height = (visible_items as u16) + 2; // +2 for borders
-
-    // Center the dropdown over the settings popup
-    let dd_x = popup_area.x + (popup_area.width.saturating_sub(dd_width)) / 2;
-    let dd_y = popup_area.y + (popup_area.height.saturating_sub(dd_height)) / 2;
-
-    let dd_area = Rect::new(dd_x, dd_y, dd_width, dd_height);
+    let dd_area = dropdown_area(popup_area, dd.items.len());
 
     // Clear and draw border
     frame.render_widget(Clear, dd_area);
@@ -1866,6 +2123,230 @@ fn create_settings_list(items: Vec<ListItem<'static>>) -> List<'static> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Renders the settings into a 140×40 buffer; returns its text rows.
+    fn draw(state: &mut SettingsState) -> Vec<String> {
+        draw_sized(state, 140)
+    }
+
+    fn draw_sized(state: &mut SettingsState, width: u16) -> Vec<String> {
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, 40)).unwrap();
+        terminal.draw(|f| render(f, f.area(), state)).unwrap();
+        let buffer = terminal.backend().buffer().clone();
+        (0..buffer.area.height)
+            .map(|y| {
+                (0..buffer.area.width)
+                    .map(|x| buffer[(x, y)].symbol().to_string())
+                    .collect()
+            })
+            .collect()
+    }
+
+    fn text_at(screen: &[String], rect: Rect) -> String {
+        screen[rect.y as usize]
+            .chars()
+            .skip(rect.x as usize)
+            .take(rect.width as usize)
+            .collect()
+    }
+
+    #[test]
+    fn click_areas_sit_on_the_text_they_stand_for() {
+        let mut state = SettingsState::new();
+        state.visible = true;
+        let screen = draw(&mut state);
+        let areas = state.hit_areas.clone();
+        for (category, rect) in SettingsCategory::all().iter().zip(&areas.tabs) {
+            assert_eq!(text_at(&screen, *rect), format!(" {} ", category.title()));
+        }
+        assert_eq!(text_at(&screen, areas.save), "s: Save & Close");
+        assert_eq!(text_at(&screen, areas.close), "Esc: Close");
+        // Centering rounds differently for odd and even widths.
+        for width in [137, 138, 139, 141, 143] {
+            let screen = draw_sized(&mut state, width);
+            let areas = state.hit_areas.clone();
+            assert_eq!(text_at(&screen, areas.close), "Esc: Close", "width {width}");
+            assert_eq!(
+                text_at(&screen, areas.tabs[0]),
+                " General ",
+                "width {width}"
+            );
+        }
+        let first = Rect::new(areas.list.x, areas.list.y, areas.list.width, 1);
+        assert!(text_at(&screen, first).contains("Shell Path"));
+
+        state.category = SettingsCategory::Ssh;
+        let screen = draw(&mut state);
+        let areas = state.hit_areas.clone();
+        let second = Rect::new(areas.list.x, areas.list.y + 1, areas.list.width, 1);
+        assert!(
+            text_at(&screen, second).to_lowercase().contains("helper"),
+            "SSH row 1 is the helper path: {:?}",
+            text_at(&screen, second)
+        );
+    }
+
+    #[test]
+    fn clicks_select_then_activate_and_switch_tabs() {
+        let mut state = SettingsState::new();
+        state.visible = true;
+        draw(&mut state);
+        let areas = state.hit_areas.clone();
+
+        // First click selects row 3, the second asks for activation.
+        let (x, y) = (areas.list.x + 5, areas.list.y + 3);
+        assert_eq!(state.click(x, y), SettingsClick::Handled);
+        assert_eq!(state.selected_idx, 3);
+        assert_eq!(state.click(x, y), SettingsClick::Activate);
+        // Below the last item: nothing.
+        assert_eq!(state.click(x, areas.list.y + 20), SettingsClick::Handled);
+        assert_eq!(state.selected_idx, 3);
+
+        let tab = areas.tabs[3];
+        assert_eq!(state.click(tab.x + 1, tab.y), SettingsClick::Handled);
+        assert_eq!(state.category, SettingsCategory::all()[3]);
+        assert_eq!(state.selected_idx, 0);
+        // The tab change needs a redraw before further clicks count.
+        draw(&mut state);
+
+        assert_eq!(
+            state.click(areas.save.x + 1, areas.save.y),
+            SettingsClick::Save
+        );
+        assert_eq!(
+            state.click(areas.close.x + 1, areas.close.y),
+            SettingsClick::Close
+        );
+        assert_eq!(state.click(0, 0), SettingsClick::Close);
+    }
+
+    #[test]
+    fn a_click_in_the_scrolled_document_list_hits_the_row_shown() {
+        let mut state = SettingsState::new();
+        state.visible = true;
+        state.category = SettingsCategory::Document;
+        state.selected_idx = 24;
+        // 20 rows high: the content area is far shorter than 25 items.
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(140, 20)).unwrap();
+        terminal.draw(|f| render(f, f.area(), &mut state)).unwrap();
+        let areas = state.hit_areas.clone();
+        assert!(areas.list_offset > 0);
+        state.click(areas.list.x + 5, areas.list.y);
+        assert_eq!(state.selected_idx, areas.list_offset);
+    }
+
+    fn areas_close(state: &SettingsState) -> Rect {
+        state.hit_areas.close
+    }
+
+    #[test]
+    fn a_second_click_in_the_scrolled_list_hits_the_same_row() {
+        let mut state = SettingsState::new();
+        state.visible = true;
+        state.category = SettingsCategory::Document;
+        state.selected_idx = 24;
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(140, 20)).unwrap();
+        let mut redraw = |state: &mut SettingsState| {
+            terminal.draw(|f| render(f, f.area(), state)).unwrap();
+        };
+        redraw(&mut state);
+        let areas = state.hit_areas.clone();
+        let offset = areas.list_offset;
+        assert!(offset > 2);
+        // Click the third visible row, redraw, click the same spot again.
+        let (x, y) = (areas.list.x + 5, areas.list.y + 2);
+        assert_eq!(state.click(x, y), SettingsClick::Handled);
+        assert_eq!(state.selected_idx, offset + 2);
+        redraw(&mut state);
+        assert_eq!(
+            state.hit_areas.list_offset, offset,
+            "the list must not jump"
+        );
+        assert_eq!(state.click(x, y), SettingsClick::Activate);
+        assert_eq!(state.selected_idx, offset + 2);
+    }
+
+    #[test]
+    fn a_click_before_the_next_render_is_not_resolved_against_old_areas() {
+        let mut state = SettingsState::new();
+        state.visible = true;
+        draw(&mut state);
+        let areas = state.hit_areas.clone();
+        state.next_category();
+        assert_eq!(
+            state.click(areas.list.x + 5, areas.list.y + 3),
+            SettingsClick::Handled
+        );
+        assert_eq!(state.selected_idx, 0);
+        assert_eq!(state.click(0, 0), SettingsClick::Handled);
+    }
+
+    #[test]
+    fn while_editing_a_click_finishes_instead_of_discarding() {
+        let mut state = SettingsState::new();
+        state.visible = true;
+        state.start_editing();
+        assert!(state.editing.is_some());
+        draw(&mut state);
+        let areas = state.hit_areas.clone();
+        // Outside the dialog: ignored, the edit stays open.
+        assert_eq!(state.click(0, 0), SettingsClick::Handled);
+        assert!(state.editing.is_some());
+        // "Esc: Cancel" in the footer cancels — it must not save.
+        let screen = draw(&mut state);
+        assert_eq!(text_at(&screen, areas_close(&state)), "Esc: Cancel");
+        let close = areas_close(&state);
+        assert_eq!(state.click(close.x + 1, close.y), SettingsClick::Close);
+        // On the edited row itself: ignored.
+        assert_eq!(
+            state.click(areas.list.x + 5, areas.list.y),
+            SettingsClick::Handled
+        );
+        // Another row: finish, as Enter would.
+        assert_eq!(
+            state.click(areas.list.x + 5, areas.list.y + 2),
+            SettingsClick::Activate
+        );
+        assert_eq!(state.selected_idx, 0);
+    }
+
+    #[test]
+    fn a_click_picks_a_dropdown_entry() {
+        let mut state = SettingsState::new();
+        state.visible = true;
+        state.dropdown = Some(AppDropdownState {
+            field: SettingsField::Browser,
+            items: (0..3)
+                .map(|i| DropdownItem {
+                    display: format!("App {i}"),
+                    value: format!("app{i}"),
+                    is_custom: false,
+                })
+                .collect(),
+            selected_idx: 0,
+            scroll_offset: 0,
+        });
+        let screen = draw(&mut state);
+        let areas = state.hit_areas.clone();
+        let row = Rect::new(
+            areas.dropdown_list.x,
+            areas.dropdown_list.y + 2,
+            areas.dropdown_list.width,
+            1,
+        );
+        assert!(text_at(&screen, row).contains("App 2"));
+        assert_eq!(state.click(row.x + 3, row.y), SettingsClick::Activate);
+        assert_eq!(state.dropdown.as_ref().unwrap().selected_idx, 2);
+        // Next to the dropdown: it closes, the settings stay.
+        assert_eq!(
+            state.click(areas.popup.x + 1, areas.popup.y + 1),
+            SettingsClick::Handled
+        );
+        assert!(state.dropdown.is_none());
+    }
 
     #[test]
     fn test_category_navigation() {

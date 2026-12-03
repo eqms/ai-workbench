@@ -12,7 +12,7 @@ use crate::ui;
 use super::super::App;
 
 impl App {
-    pub(super) fn handle_fuzzy_finder_key(&mut self, key: KeyEvent) {
+    pub(in crate::app) fn handle_fuzzy_finder_key(&mut self, key: KeyEvent) {
         match key.code {
             KeyCode::Esc => self.fuzzy_finder.close(),
             KeyCode::Enter => {
@@ -168,7 +168,7 @@ impl App {
         }
     }
 
-    pub(super) fn handle_active_dialog_key(&mut self, key: KeyEvent) {
+    pub(in crate::app) fn handle_active_dialog_key(&mut self, key: KeyEvent) {
         match &self.dialog.dialog_type {
             ui::dialog::DialogType::Input { value, action, .. } => match key.code {
                 KeyCode::Esc => self.dialog.close(),
@@ -228,7 +228,7 @@ impl App {
         }
     }
 
-    pub(super) fn handle_menu_key(&mut self, key: KeyEvent) {
+    pub(in crate::app) fn handle_menu_key(&mut self, key: KeyEvent) {
         match key.code {
             KeyCode::Esc => self.menu.visible = false,
             KeyCode::Up | KeyCode::Char('k') => self.menu.prev(),

@@ -81,6 +81,12 @@ pub struct Dialog {
     pub yes_button_area: Option<Rect>,
     pub no_button_area: Option<Rect>,
     pub popup_area: Option<Rect>,
+    /// The text row of an input dialog, for placing the cursor by click.
+    pub input_area: Option<Rect>,
+    /// Whether the areas above were recorded for an input dialog. One dialog
+    /// can replace another without a render in between; its buttons must not
+    /// answer for the new one.
+    areas_for_input: Option<bool>,
 }
 
 impl Default for Dialog {
@@ -90,6 +96,8 @@ impl Default for Dialog {
             yes_button_area: None,
             no_button_area: None,
             popup_area: None,
+            input_area: None,
+            areas_for_input: None,
         }
     }
 }
@@ -115,8 +123,35 @@ impl Dialog {
         }
     }
 
+    /// True for an input dialog (as opposed to a yes/no confirmation).
+    pub fn is_input(&self) -> bool {
+        matches!(self.dialog_type, DialogType::Input { .. })
+    }
+
+    /// A click at `(x, y)` on the text row of an input dialog moves the
+    /// cursor there. Returns whether the click was on that row.
+    pub fn click_input(&mut self, x: u16, y: u16) -> bool {
+        if self.areas_for_input != Some(true) {
+            return false;
+        }
+        let Some(area) = self.input_area else {
+            return false;
+        };
+        if x < area.x || x >= area.x + area.width || y != area.y {
+            return false;
+        }
+        if let DialogType::Input { value, cursor, .. } = &mut self.dialog_type {
+            // The row shows one character per column from its left edge.
+            *cursor = ((x - area.x) as usize).min(value.chars().count());
+        }
+        true
+    }
+
     /// Check which button was clicked (if any)
     pub fn check_button_click(&self, x: u16, y: u16) -> Option<ConfirmResult> {
+        if self.areas_for_input != Some(self.is_input()) {
+            return None;
+        }
         if let Some(area) = self.yes_button_area {
             if x >= area.x && x < area.x + area.width && y >= area.y && y < area.y + area.height {
                 return Some(ConfirmResult::Yes);
@@ -427,6 +462,12 @@ pub fn render(f: &mut Frame, area: Rect, dialog: &mut Dialog) {
     dialog.yes_button_area = None;
     dialog.no_button_area = None;
     dialog.popup_area = None;
+    dialog.input_area = None;
+    dialog.areas_for_input = match dialog.dialog_type {
+        DialogType::None => None,
+        DialogType::Input { .. } => Some(true),
+        DialogType::Confirm { .. } => Some(false),
+    };
 
     match &dialog.dialog_type {
         DialogType::None => {}
@@ -464,6 +505,8 @@ pub fn render(f: &mut Frame, area: Rect, dialog: &mut Dialog) {
 
             let inner = block.inner(popup_area);
             f.render_widget(block, popup_area);
+            dialog.popup_area = Some(popup_area);
+            dialog.input_area = Some(Rect::new(inner.x, inner.y + 1, inner.width, 1));
 
             // Input field with cursor at correct position
             let chars: Vec<char> = value.chars().collect();
@@ -508,6 +551,15 @@ pub fn render(f: &mut Frame, area: Rect, dialog: &mut Dialog) {
             };
             let help = Paragraph::new(help_text).style(Style::default().fg(Color::Gray));
             f.render_widget(help, Rect::new(inner.x, inner.y + 2, inner.width, 1));
+            // "Enter: Confirm" and "Esc: Cancel" double as buttons.
+            let help_part = |label: &str| {
+                let before = help_text.find(label).unwrap_or(0) as u16; // ASCII text
+                let end = inner.x + inner.width;
+                let x = (inner.x + before).min(end);
+                Rect::new(x, inner.y + 2, (label.len() as u16).min(end - x), 1)
+            };
+            dialog.yes_button_area = Some(help_part("Enter: Confirm"));
+            dialog.no_button_area = Some(help_part("Esc: Cancel"));
 
             // Render completion list for GoToPath
             if has_completions {
@@ -591,6 +643,74 @@ pub fn render(f: &mut Frame, area: Rect, dialog: &mut Dialog) {
                 Paragraph::new(buttons),
                 Rect::new(inner.x, button_y, inner.width, 1),
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn draw_input(dialog: &mut Dialog) -> Vec<String> {
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
+        terminal.draw(|f| render(f, f.area(), dialog)).unwrap();
+        let buffer = terminal.backend().buffer().clone();
+        (0..buffer.area.height)
+            .map(|y| {
+                (0..buffer.area.width)
+                    .map(|x| buffer[(x, y)].symbol().to_string())
+                    .collect()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn input_dialog_buttons_and_cursor_follow_the_mouse() {
+        for action in [DialogAction::NewFile, DialogAction::GoToPath] {
+            let mut dialog = Dialog {
+                dialog_type: DialogType::Input {
+                    title: "Name".into(),
+                    value: "zzz-äöü-nothing-here".into(),
+                    cursor: 0,
+                    action,
+                },
+                ..Dialog::default()
+            };
+            let screen = draw_input(&mut dialog);
+            let text = |rect: Rect| -> String {
+                screen[rect.y as usize]
+                    .chars()
+                    .skip(rect.x as usize)
+                    .take(rect.width as usize)
+                    .collect()
+            };
+            let yes = dialog.yes_button_area.unwrap();
+            let no = dialog.no_button_area.unwrap();
+            assert_eq!(text(yes), "Enter: Confirm");
+            assert_eq!(text(no), "Esc: Cancel");
+            assert_eq!(
+                dialog.check_button_click(yes.x + 1, yes.y),
+                Some(ConfirmResult::Yes)
+            );
+            assert_eq!(
+                dialog.check_button_click(no.x + 1, no.y),
+                Some(ConfirmResult::No)
+            );
+
+            let input = dialog.input_area.unwrap();
+            assert!(dialog.click_input(input.x + 5, input.y));
+            assert!(matches!(
+                dialog.dialog_type,
+                DialogType::Input { cursor: 5, .. }
+            ));
+            // Right of the text: the cursor goes to the end, in characters.
+            assert!(dialog.click_input(input.x + 50, input.y));
+            assert!(matches!(
+                dialog.dialog_type,
+                DialogType::Input { cursor: 20, .. }
+            ));
+            assert!(!dialog.click_input(input.x, input.y + 1));
         }
     }
 }

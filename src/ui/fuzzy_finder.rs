@@ -14,6 +14,23 @@ pub struct FuzzyFinder {
     pub filtered: Vec<PathBuf>,
     pub list_state: ListState,
     pub base_dir: PathBuf,
+    /// Popup and result rows of the last render, for mouse clicks.
+    popup_area: Rect,
+    list_area: Rect,
+}
+
+/// What a mouse click in the finder hit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FinderClick {
+    /// The already selected result was clicked again: open it.
+    Open,
+    /// A result was selected, or the click hit nothing clickable.
+    Inside,
+    Outside,
+}
+
+fn contains(rect: Rect, x: u16, y: u16) -> bool {
+    x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height
 }
 
 impl Default for FuzzyFinder {
@@ -25,6 +42,8 @@ impl Default for FuzzyFinder {
             filtered: Vec::new(),
             list_state: ListState::default(),
             base_dir: PathBuf::new(),
+            popup_area: Rect::default(),
+            list_area: Rect::default(),
         }
     }
 }
@@ -37,6 +56,8 @@ impl FuzzyFinder {
         self.all_files = collect_files(base_dir, 5); // Max depth 5
         self.filtered = self.all_files.clone();
         self.list_state.select(Some(0));
+        self.popup_area = Rect::default();
+        self.list_area = Rect::default();
     }
 
     pub fn close(&mut self) {
@@ -104,6 +125,39 @@ impl FuzzyFinder {
             i - 1
         };
         self.list_state.select(Some(prev));
+    }
+
+    /// Resolve a click at `(x, y)` by the areas of the last render: a click on
+    /// a result selects it, a second click on the selected result opens it.
+    pub fn click(&mut self, x: u16, y: u16) -> FinderClick {
+        if self.popup_area.width == 0 {
+            // Not rendered yet.
+            return FinderClick::Inside;
+        }
+        if !contains(self.popup_area, x, y) {
+            return FinderClick::Outside;
+        }
+        if contains(self.list_area, x, y) {
+            let index = self.list_state.offset() + (y - self.list_area.y) as usize;
+            if index < self.filtered.len() {
+                if self.list_state.selected() == Some(index) {
+                    return FinderClick::Open;
+                }
+                self.list_state.select(Some(index));
+            }
+        }
+        FinderClick::Inside
+    }
+
+    /// Move the selection by `delta` results without wrapping (mouse wheel).
+    pub fn scroll(&mut self, delta: isize) {
+        if self.filtered.is_empty() {
+            return;
+        }
+        let last = self.filtered.len() - 1;
+        let current = self.list_state.selected().unwrap_or(0) as isize;
+        self.list_state
+            .select(Some((current + delta).clamp(0, last as isize) as usize));
     }
 
     pub fn selected(&self) -> Option<PathBuf> {
@@ -229,10 +283,15 @@ pub fn render(f: &mut Frame, area: Rect, finder: &mut FuzzyFinder) {
         inner.height.saturating_sub(2),
     );
 
+    finder.popup_area = popup_area;
+    finder.list_area = list_area;
+
+    // All results, not just the first screenful: the list scrolls with the
+    // selection. Cutting it off left every result below the fold selectable
+    // but invisible.
     let items: Vec<ListItem> = finder
         .filtered
         .iter()
-        .take(list_area.height as usize)
         .map(|p| {
             let display = p.to_string_lossy().to_string();
             ListItem::new(display)
@@ -249,4 +308,61 @@ pub fn render(f: &mut Frame, area: Rect, finder: &mut FuzzyFinder) {
         .highlight_symbol("> ");
 
     f.render_stateful_widget(list, list_area, &mut finder.list_state);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn finder_with(count: usize) -> FuzzyFinder {
+        let mut finder = FuzzyFinder {
+            visible: true,
+            ..FuzzyFinder::default()
+        };
+        finder.all_files = (0..count)
+            .map(|i| PathBuf::from(format!("file{i:03}.rs")))
+            .collect();
+        finder.filtered = finder.all_files.clone();
+        finder.list_state.select(Some(0));
+        finder
+    }
+
+    fn draw(finder: &mut FuzzyFinder) {
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 20)).unwrap();
+        terminal.draw(|f| render(f, f.area(), finder)).unwrap();
+    }
+
+    #[test]
+    fn a_click_selects_and_a_second_click_opens() {
+        let mut finder = finder_with(5);
+        draw(&mut finder);
+        let list = finder.list_area;
+        assert_eq!(finder.click(list.x + 4, list.y + 3), FinderClick::Inside);
+        assert_eq!(finder.selected(), Some(PathBuf::from("file003.rs")));
+        assert_eq!(finder.click(list.x + 4, list.y + 3), FinderClick::Open);
+        // Below the last result: nothing changes.
+        assert_eq!(finder.click(list.x + 4, list.y + 8), FinderClick::Inside);
+        assert_eq!(finder.selected(), Some(PathBuf::from("file003.rs")));
+        assert_eq!(finder.click(0, 0), FinderClick::Outside);
+    }
+
+    #[test]
+    fn a_click_in_a_scrolled_list_hits_the_row_shown_there() {
+        let mut finder = finder_with(100);
+        finder.scroll(60);
+        draw(&mut finder);
+        let offset = finder.list_state.offset();
+        assert!(offset > 0, "the list must have scrolled to the selection");
+        let list = finder.list_area;
+        finder.click(list.x + 4, list.y);
+        assert_eq!(
+            finder.selected(),
+            Some(PathBuf::from(format!("file{offset:03}.rs")))
+        );
+        finder.scroll(-1000);
+        assert_eq!(finder.selected(), Some(PathBuf::from("file000.rs")));
+        finder.scroll(1000);
+        assert_eq!(finder.selected(), Some(PathBuf::from("file099.rs")));
+    }
 }

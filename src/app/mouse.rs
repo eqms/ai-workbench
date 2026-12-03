@@ -114,6 +114,14 @@ pub(crate) fn clamp_selected_to_window(
     selected.max(offset).min(window_last)
 }
 
+/// A plain Enter press, to send a click down the same path as the key.
+fn enter_key() -> crossterm::event::KeyEvent {
+    crossterm::event::KeyEvent::new(
+        crossterm::event::KeyCode::Enter,
+        crossterm::event::KeyModifiers::NONE,
+    )
+}
+
 impl App {
     /// Scroll the file-browser viewport by one mouse-wheel tick (3 rows).
     ///
@@ -464,14 +472,41 @@ impl App {
                     return;
                 }
 
-                // Settings menu - click outside closes it
+                // Settings: tabs, rows, the dropdown and the footer's Save /
+                // Close are clickable. Every result goes down the key path, so
+                // a click saves exactly what the key would (Esc saves too).
                 if self.settings.visible {
-                    self.settings.close();
+                    use crate::ui::settings::SettingsClick;
+                    use crossterm::event::{KeyCode, KeyModifiers};
+                    let key = match self.settings.click(x, y) {
+                        SettingsClick::Activate => Some(KeyCode::Enter),
+                        SettingsClick::Save => Some(KeyCode::Char('s')),
+                        SettingsClick::Close => Some(KeyCode::Esc),
+                        SettingsClick::Handled => None,
+                    };
+                    if let Some(code) = key {
+                        self.handle_settings_input(code, KeyModifiers::NONE);
+                    }
                     return;
                 }
 
                 // Dialog (Confirm/Input) - handle button clicks
                 if self.dialog.is_active() {
+                    // Input dialog: "Enter: Confirm" / "Esc: Cancel" are
+                    // buttons (same path as the keys), a click on the text
+                    // places the cursor.
+                    if self.dialog.is_input() {
+                        match self.dialog.check_button_click(x, y) {
+                            Some(ui::dialog::ConfirmResult::Yes) => {
+                                self.handle_active_dialog_key(enter_key())
+                            }
+                            Some(ui::dialog::ConfirmResult::No) => self.dialog.close(),
+                            None => {
+                                self.dialog.click_input(x, y);
+                            }
+                        }
+                        return;
+                    }
                     // Check if Yes or No button was clicked
                     if let Some(result) = self.dialog.check_button_click(x, y) {
                         match result {
@@ -490,17 +525,59 @@ impl App {
                     return;
                 }
 
-                // Fuzzy finder - click outside closes it
+                // Fuzzy finder: a click selects a result, a second click on it
+                // opens it (same path as Enter); a click outside closes.
                 if self.fuzzy_finder.visible {
-                    self.fuzzy_finder.close();
+                    use crate::ui::fuzzy_finder::FinderClick;
+                    match self.fuzzy_finder.click(x, y) {
+                        FinderClick::Open => self.handle_fuzzy_finder_key(enter_key()),
+                        FinderClick::Inside => {}
+                        FinderClick::Outside => self.fuzzy_finder.close(),
+                    }
                     return;
                 }
 
-                // Backend selection menu - click outside cancels (no switch).
-                // Goes through the shared cancel path so the initial launcher
-                // still spawns the AI PTY, exactly as Esc does.
+                // Backend selection menu: rows, checkbox and the footer's
+                // Enter / Esc are clickable. A click outside cancels the F8
+                // menu; in the startup launcher it does nothing, because
+                // cancelling there starts the last-used backend.
                 if self.backend_switch.visible {
-                    self.cancel_backend_switch();
+                    use crate::ui::backend_switch::MenuClick;
+                    match self.backend_switch.hit_test(x, y) {
+                        MenuClick::Backend(index) => {
+                            if self.backend_switch.click_backend(index) {
+                                // Second click on the same row: apply it.
+                                self.confirm_backend_switch();
+                            }
+                        }
+                        MenuClick::Remember => self.backend_switch.toggle_remember(),
+                        MenuClick::Confirm => self.confirm_backend_switch(),
+                        MenuClick::Cancel => self.cancel_backend_switch(),
+                        MenuClick::Outside if !self.backend_switch.startup => {
+                            self.cancel_backend_switch()
+                        }
+                        MenuClick::Outside | MenuClick::Inside => {}
+                    }
+                    return;
+                }
+
+                // Startup form of the other agents: radio items, sections and
+                // the footer's Enter / Esc are clickable. A click outside does
+                // nothing; before, clicks went through to the pane behind.
+                if self.agent_startup.visible {
+                    use crate::ui::agent_startup::AgentClick;
+                    match self.agent_startup.click(x, y) {
+                        AgentClick::Confirm => {
+                            let args = self.agent_startup.selected_args();
+                            self.agent_startup.close();
+                            self.init_agent_pty(args);
+                        }
+                        AgentClick::Cancel => {
+                            self.agent_startup.close();
+                            self.init_agent_pty(Vec::new());
+                        }
+                        AgentClick::Handled => {}
+                    }
                     return;
                 }
 
@@ -537,14 +614,55 @@ impl App {
                     self.claude_startup.close();
                 }
 
-                // Setup wizard - block all background clicks
+                // Setup wizard: footer buttons, shell rows, the backend
+                // selector, path fields and the SSH "mark as configured" line
+                // are clickable; everything goes down the key path. Clicks on
+                // anything else are swallowed.
                 if self.wizard.visible {
+                    use crate::setup::wizard::WizardHit;
+                    use crossterm::event::{KeyCode, KeyModifiers};
+                    let key = match self.wizard.hit_test(x, y) {
+                        Some(WizardHit::Back) => Some(KeyCode::BackTab),
+                        Some(WizardHit::Continue) => Some(KeyCode::Enter),
+                        Some(WizardHit::Escape) => Some(KeyCode::Esc),
+                        Some(WizardHit::MarkConfigured) => Some(KeyCode::Char('m')),
+                        Some(WizardHit::Shell(index)) => {
+                            self.wizard.selected_shell_idx = index;
+                            None
+                        }
+                        Some(WizardHit::BackendSelector) => {
+                            // First click focuses the selector, further
+                            // clicks step through the backends.
+                            let focused = self.wizard.backend_selector_focused;
+                            self.wizard.backend_selector_focused = true;
+                            focused.then_some(KeyCode::Right)
+                        }
+                        Some(WizardHit::Field(index)) => {
+                            // First click focuses the field, a click on the
+                            // focused field edits it.
+                            let again = !self.wizard.backend_selector_focused
+                                && self.wizard.focused_field == index;
+                            self.wizard.backend_selector_focused = false;
+                            self.wizard.focused_field = index;
+                            again.then_some(KeyCode::Char('e'))
+                        }
+                        None => None,
+                    };
+                    if let Some(code) = key {
+                        self.handle_wizard_input(code, KeyModifiers::NONE);
+                    }
                     return;
                 }
 
-                // Menu popup - click outside closes it
+                // File menu: a click on an entry runs it (same path as
+                // Enter); a click outside closes.
                 if self.menu.visible {
-                    self.menu.visible = false;
+                    use crate::ui::menu::MenuClick;
+                    match self.menu.click(x, y) {
+                        MenuClick::Item => self.handle_menu_key(enter_key()),
+                        MenuClick::Inside => {}
+                        MenuClick::Outside => self.menu.visible = false,
+                    }
                     return;
                 }
 
@@ -1214,6 +1332,15 @@ impl App {
                     return;
                 }
 
+                if self.fuzzy_finder.visible && !self.dialog.is_active() {
+                    self.fuzzy_finder.scroll(3);
+                    return;
+                }
+                if self.settings.visible && !self.dialog.is_active() {
+                    self.settings.scroll(true);
+                    return;
+                }
+
                 // Block scroll for all other modals
                 if self.settings.visible
                     || self.dialog.is_active()
@@ -1276,6 +1403,15 @@ impl App {
                     if self.help.contains(x, y) {
                         self.help.scroll_up(1);
                     }
+                    return;
+                }
+
+                if self.fuzzy_finder.visible && !self.dialog.is_active() {
+                    self.fuzzy_finder.scroll(-3);
+                    return;
+                }
+                if self.settings.visible && !self.dialog.is_active() {
+                    self.settings.scroll(false);
                     return;
                 }
 

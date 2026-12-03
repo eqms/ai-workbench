@@ -1,5 +1,42 @@
 # Release Notes
 
+## Version 1.21.0 (03.12.2026)
+
+Every dialog and menu can now be operated with the mouse.
+
+### Added
+
+- **[ADD] AI backend menu (startup and F8).** A click highlights a backend, a
+  click on the highlighted one starts it. The "Remember choice" checkbox and
+  the footer's Enter / Esc are clickable.
+- **[ADD] Startup options of Codex, Antigravity, OpenCode and Pi.** Radio
+  items, sections and the footer's Enter / Esc are clickable.
+- **[ADD] Settings (Shift+F8).** Category tabs, rows, the browser/editor
+  dropdown and "Save & Close" / "Close" in the footer are clickable; the wheel
+  moves the selection. A click on a row selects it, a click on the selected
+  row edits or toggles it.
+- **[ADD] File menu (F9).** A click on an entry runs it.
+- **[ADD] Fuzzy finder (Ctrl+P).** A click selects a result, a second click
+  opens it; the wheel moves the selection.
+- **[ADD] Setup wizard.** The footer buttons, the shell list, the backend
+  selector, the CLI path fields and "mark as configured" are clickable.
+- **[ADD] Input dialogs** (new file, rename, go to path, export, line count):
+  "Enter: Confirm" and "Esc: Cancel" are buttons, a click in the text places
+  the cursor.
+
+### Fixed
+
+- **[FIX] AI backend menu: any click cancelled it.** At startup that started
+  the last-used backend at once, so "Remember choice" could not be set with the
+  mouse. A click outside the startup menu now does nothing.
+- **[FIX] Startup options of the other agents let clicks through** to the pane
+  behind the dialog.
+- **[FIX] Settings: any click closed the dialog and dropped unsaved changes.**
+  A click outside now closes it the way Esc does, which saves.
+- **[FIX] Fuzzy finder showed only the first screenful of results.** Entries
+  below it could be selected with the arrow keys but were never drawn; the list
+  now scrolls with the selection.
+
 ## Version 1.20.0 (03.12.2026)
 
 A check for shortcut collisions, and Herdr as a recommended terminal host in

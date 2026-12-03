@@ -346,6 +346,48 @@ pub struct AgentStartupState {
     agent_cursor: usize,
     search_enabled: bool,
     offline_enabled: bool,
+    hit_areas: HitAreas,
+}
+
+/// Screen areas of the clickable controls, recorded by the last render.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct HitAreas {
+    popup: Rect,
+    /// The three rows of each rendered section, by section index.
+    sections: Vec<Rect>,
+    /// `(section index, choice index, area)` of every radio item.
+    choices: Vec<(usize, usize, Rect)>,
+    confirm: Rect,
+    cancel: Rect,
+}
+
+/// What a mouse click in the form did or asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentClick {
+    /// Start with the chosen options (the footer's Enter).
+    Confirm,
+    /// Start with the defaults (the footer's Esc).
+    Cancel,
+    /// Handled inside the form, or a click on nothing: no further action.
+    Handled,
+}
+
+fn contains(rect: Rect, x: u16, y: u16) -> bool {
+    x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height
+}
+
+/// Areas of consecutive items of the given character widths on `row`, each
+/// followed by `gap` columns, clipped to the row.
+fn item_rects(row: Rect, widths: impl IntoIterator<Item = usize>, gap: u16) -> Vec<Rect> {
+    let end = row.x.saturating_add(row.width);
+    let mut x = row.x;
+    let mut out = Vec::new();
+    for width in widths {
+        let width = (width as u16).min(end.saturating_sub(x));
+        out.push(Rect::new(x, row.y, width, row.height.min(1)));
+        x = x.saturating_add(width).saturating_add(gap).min(end);
+    }
+    out
 }
 
 impl AgentStartupState {
@@ -353,6 +395,8 @@ impl AgentStartupState {
         self.visible = true;
         self.backend = backend;
         self.section_index = 0;
+        // Another backend has other sections: drop the old click areas.
+        self.hit_areas = HitAreas::default();
         self.sandbox_selected = 0;
         self.approval_selected = 0;
         self.session_selected = 0;
@@ -399,6 +443,41 @@ impl AgentStartupState {
 
     pub fn next(&mut self) {
         self.change_active_choice(1);
+    }
+
+    /// Apply a mouse click at `(x, y)`, by the areas of the last render: a
+    /// radio item is selected (and its section becomes the active one), a
+    /// section is focused, the footer's Enter / Esc are reported back. A click
+    /// outside changes nothing — closing the form starts the agent.
+    pub fn click(&mut self, x: u16, y: u16) -> AgentClick {
+        let areas = &self.hit_areas;
+        if contains(areas.confirm, x, y) {
+            return AgentClick::Confirm;
+        }
+        if contains(areas.cancel, x, y) {
+            return AgentClick::Cancel;
+        }
+        let choice = areas
+            .choices
+            .iter()
+            .find(|(_, _, rect)| contains(*rect, x, y))
+            .map(|(section, choice, _)| (*section, *choice));
+        let section = areas.sections.iter().position(|rect| contains(*rect, x, y));
+        if let Some((section, choice)) = choice {
+            self.section_index = section;
+            match self.active_section() {
+                AgentSection::Search => self.search_enabled = choice == 1,
+                AgentSection::Offline => self.offline_enabled = choice == 1,
+                active => {
+                    if let Some((_, selected)) = choices_for(self, active) {
+                        self.change_active_choice(choice as isize - selected as isize);
+                    }
+                }
+            }
+        } else if let Some(section) = section {
+            self.section_index = section;
+        }
+        AgentClick::Handled
     }
 
     pub fn prev(&mut self) {
@@ -634,7 +713,7 @@ fn render_section(
     state: &AgentStartupState,
     section: AgentSection,
     active: bool,
-) {
+) -> Vec<Rect> {
     let title_color = if active {
         Color::Yellow
     } else {
@@ -687,6 +766,12 @@ fn render_section(
             })
             .collect::<Vec<_>>();
         frame.render_widget(Paragraph::new(Line::from(spans)), control_area);
+        // "(•) name" is four characters plus the name, then two blanks.
+        let rects = item_rects(
+            control_area,
+            choices.iter().map(|c| 4 + c.name.chars().count()),
+            2,
+        );
         let choice = choices[selected];
         frame.render_widget(
             Paragraph::new(choice.description).style(Style::default().fg(if choice.dangerous {
@@ -696,7 +781,7 @@ fn render_section(
             })),
             description_area,
         );
-        return;
+        return rects;
     }
 
     match section {
@@ -722,20 +807,24 @@ fn render_section(
                 description_area,
             );
         }
-        AgentSection::Search => render_toggle(
-            frame,
-            control_area,
-            description_area,
-            state.search_enabled,
-            "Websuche beim Start aktivieren",
-        ),
-        AgentSection::Offline => render_toggle(
-            frame,
-            control_area,
-            description_area,
-            state.offline_enabled,
-            "Startup-Netzwerkzugriffe deaktivieren",
-        ),
+        AgentSection::Search => {
+            return render_toggle(
+                frame,
+                control_area,
+                description_area,
+                state.search_enabled,
+                "Websuche beim Start aktivieren",
+            )
+        }
+        AgentSection::Offline => {
+            return render_toggle(
+                frame,
+                control_area,
+                description_area,
+                state.offline_enabled,
+                "Startup-Netzwerkzugriffe deaktivieren",
+            )
+        }
         AgentSection::Mode => {
             frame.render_widget(
                 Paragraph::new("  Start mit dem in Settings konfigurierten Kommando"),
@@ -751,15 +840,17 @@ fn render_section(
         }
         _ => {}
     }
+    Vec::new()
 }
 
+/// Draws an off/on pair; returns the areas of "Aus" (0) and "An" (1).
 fn render_toggle(
     frame: &mut Frame,
     control_area: Rect,
     description_area: Rect,
     enabled: bool,
     description: &str,
-) {
+) -> Vec<Rect> {
     let line = Line::from(vec![
         Span::styled(
             format!("({}) Aus", if enabled { " " } else { "•" }),
@@ -776,9 +867,11 @@ fn render_toggle(
         Paragraph::new(description).style(Style::default().fg(Color::Gray)),
         description_area,
     );
+    // "(•) Aus" and "(•) An".
+    item_rects(control_area, [7, 6], 2)
 }
 
-pub fn render(frame: &mut Frame, area: Rect, state: &AgentStartupState) {
+pub fn render(frame: &mut Frame, area: Rect, state: &mut AgentStartupState) {
     if !state.visible {
         return;
     }
@@ -814,18 +907,27 @@ pub fn render(frame: &mut Frame, area: Rect, state: &AgentStartupState) {
         )),
         Rect::new(inner.x, inner.y, inner.width, 1),
     );
+    let mut areas = HitAreas {
+        popup,
+        ..HitAreas::default()
+    };
     for (index, section) in sections.iter().copied().enumerate() {
         let y = inner.y + 1 + index as u16 * 3;
         if y + 2 >= inner.y + inner.height.saturating_sub(1) {
             break;
         }
-        render_section(
+        let section_area = Rect::new(inner.x, y, inner.width, 3);
+        let choices = render_section(
             frame,
-            Rect::new(inner.x, y, inner.width, 3),
+            section_area,
             state,
             section,
             index == state.section_index,
         );
+        areas.sections.push(section_area);
+        areas
+            .choices
+            .extend(choices.into_iter().enumerate().map(|(i, r)| (index, i, r)));
     }
     let footer_area = Rect::new(
         inner.x,
@@ -833,6 +935,13 @@ pub fn render(frame: &mut Frame, area: Rect, state: &AgentStartupState) {
         inner.width,
         1,
     );
+    // Footer: " Tab " " Sektion  " " ←→ " " Wählen  " | " Enter " " Start  " |
+    // " Esc " " Defaults" — Enter and Esc are clickable with their labels.
+    // The paragraph trims the line's leading blank, hence 4 for " Tab ".
+    let footer_items = item_rects(footer_area, [4 + 10 + 4 + 9, 7 + 8, 5 + 9], 0);
+    areas.confirm = footer_items[1];
+    areas.cancel = footer_items[2];
+    state.hit_areas = areas;
     let footer = Line::from(vec![
         Span::styled(
             " Tab ",
@@ -873,6 +982,91 @@ mod tests {
         {
             assert!(!sections_for(backend).is_empty());
         }
+    }
+
+    fn rendered(backend: AiBackend) -> (AgentStartupState, String) {
+        let mut state = AgentStartupState::default();
+        state.open(backend);
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 40)).unwrap();
+        terminal.draw(|f| render(f, f.area(), &mut state)).unwrap();
+        let buffer = terminal.backend().buffer().clone();
+        let text = (0..buffer.area.height)
+            .map(|y| {
+                (0..buffer.area.width)
+                    .map(|x| buffer[(x, y)].symbol().to_string())
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        (state, text)
+    }
+
+    /// The text the buffer shows inside `rect`.
+    fn text_at(screen: &str, rect: Rect) -> String {
+        screen
+            .lines()
+            .nth(rect.y as usize)
+            .unwrap()
+            .chars()
+            .skip(rect.x as usize)
+            .take(rect.width as usize)
+            .collect()
+    }
+
+    #[test]
+    fn click_areas_sit_on_the_text_they_stand_for() {
+        for backend in AiBackend::all()
+            .into_iter()
+            .filter(|b| *b != AiBackend::Claude)
+        {
+            let (state, screen) = rendered(backend);
+            let areas = state.hit_areas.clone();
+            assert_eq!(text_at(&screen, areas.confirm), " Enter  Start  ");
+            assert_eq!(text_at(&screen, areas.cancel), " Esc  Defaults");
+            for (section, choice, rect) in &areas.choices {
+                let shown = text_at(&screen, *rect);
+                assert!(
+                    shown.starts_with('(') && !shown.ends_with(' '),
+                    "{backend:?} section {section} choice {choice}: {shown:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_click_selects_the_choice_and_its_section() {
+        let (mut state, _) = rendered(AiBackend::Codex);
+        let areas = state.hit_areas.clone();
+        // Last radio item of the form: some section below the first one.
+        let (section, choice, rect) = *areas.choices.last().unwrap();
+        assert_eq!(state.click(rect.x + 1, rect.y), AgentClick::Handled);
+        assert_eq!(state.section_index, section);
+        let active = state.active_section();
+        match choices_for(&state, active) {
+            Some((_, selected)) => assert_eq!(selected, choice),
+            None => assert!(state.search_enabled || state.offline_enabled),
+        }
+        // A click on a text section focuses it.
+        let text_section = sections_for(AiBackend::Codex)
+            .iter()
+            .position(|s| *s == AgentSection::Model)
+            .unwrap();
+        let rect = areas.sections[text_section];
+        state.click(rect.x + 30, rect.y + 1);
+        assert!(state.is_text_field_active());
+
+        let before = state.clone();
+        assert_eq!(state.click(0, 0), AgentClick::Handled);
+        assert_eq!(state.section_index, before.section_index);
+        assert_eq!(
+            state.click(areas.confirm.x + 2, areas.confirm.y),
+            AgentClick::Confirm
+        );
+        assert_eq!(
+            state.click(areas.cancel.x + 2, areas.cancel.y),
+            AgentClick::Cancel
+        );
     }
 
     #[test]
