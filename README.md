@@ -84,7 +84,8 @@ ai-workbench ollama-pi         # Pi via Ollama launch
 - The first-run wizard checks all five primary CLIs, lets you set each path, and pick the suggested backend.
 
 **Highlights:**
-- Full PTY emulation with 256-color support and 1000-line scrollback
+- Full PTY emulation with 256-color support and configurable scrollback (`pty.scrollback_lines`, default 1000)
+- **Reader view (Shift+F4, `Ctrl+B o` in the Terminal)** - opens the content of the AI pane or the Terminal pane as a readable page in the browser: Claude Code sessions as rendered Markdown with collapsed tool calls, terminal scrollback as command/output blocks, a copy button on every block, adjustable text size and four themes
 - Search & Replace (MC Edit style) with regex support
 - **Clickable inner apps** - the mouse reaches Claude Code and lazygit (buttons, panels, "Jump to bottom")
 - **Character-level mouse selection** - click and drag to select text, auto-copies to clipboard
@@ -202,6 +203,10 @@ document:
     margin_right: ""
     margin_bottom: ""
     margin_left: ""
+  # Reader view (Shift+F4): text size and theme of the page
+  reader:
+    font_size: "17px"        # any CSS length: px, pt, em, rem, %
+    theme: "auto"            # auto (follows the system), light, dark, sepia
 ```
 
 > **Page margins** are editable in the TUI under **F8 → Document**. `Page Margin
@@ -294,7 +299,8 @@ ai-workbench ollama-pi         # Pi via Ollama launch
 - Der Ersteinrichtungs-Assistent prüft alle fünf primären CLIs, lässt jeden Pfad setzen und das vorgeschlagene Backend wählen.
 
 **Highlights:**
-- Volle PTY-Emulation mit 256-Farben und 1000 Zeilen Scrollback
+- Volle PTY-Emulation mit 256-Farben und einstellbarem Scrollback (`pty.scrollback_lines`, Standard 1000)
+- **Leseansicht (Shift+F4, im Terminal `Ctrl+B o`)** - öffnet den Inhalt des KI-Panes oder des Terminal-Panes als lesbare Seite im Browser: Claude-Code-Sitzungen als gerendertes Markdown mit eingeklappten Werkzeugaufrufen, den Terminal-Verlauf als Blöcke aus Befehl und Ausgabe, eine Copy-Schaltfläche an jedem Block, einstellbare Schriftgröße und vier Themes
 - Suchen & Ersetzen (MC Edit Stil) mit Regex-Unterstützung
 - **Zeichenweise Mausauswahl** - Klicken und Ziehen zum Markieren, kopiert automatisch ins Clipboard
 - Tastatur-Auswahlmodus (Ctrl+S) mit intelligentem Filtering
