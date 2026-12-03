@@ -423,6 +423,7 @@ impl App {
                 }
             }
             KeyCode::Char('c') => self.copy_last_command_output(),
+            KeyCode::Char('o') => self.open_reader_view_dialog(),
             // Unknown command (incl. Esc) — already disarmed, ignore.
             _ => {}
         }

@@ -141,6 +141,8 @@ pub enum SettingsField {
     DocMarginRight,
     DocMarginBottom,
     DocMarginLeft,
+    ReaderFontSize,
+    ReaderTheme,
     // SSH
     SshEnabled,
     SshHelperPath,
@@ -257,6 +259,8 @@ pub struct SettingsState {
     pub doc_margin_right: String,
     pub doc_margin_bottom: String,
     pub doc_margin_left: String,
+    pub reader_font_size: String,
+    pub reader_theme: String,
     // SSH settings (cached editable copies)
     pub ssh_enabled: bool,
     pub ssh_helper_path: String,
@@ -328,6 +332,8 @@ impl Default for SettingsState {
             doc_margin_right: String::new(),
             doc_margin_bottom: String::new(),
             doc_margin_left: String::new(),
+            reader_font_size: "17px".to_string(),
+            reader_theme: "auto".to_string(),
             ssh_enabled: true,
             ssh_helper_path: String::new(),
             ssh_notification_dismissed: false,
@@ -405,6 +411,8 @@ impl SettingsState {
         self.doc_margin_right = config.document.pdf.margin_right.clone();
         self.doc_margin_bottom = config.document.pdf.margin_bottom.clone();
         self.doc_margin_left = config.document.pdf.margin_left.clone();
+        self.reader_font_size = config.document.reader.font_size.clone();
+        self.reader_theme = config.document.reader.theme.clone();
         // SSH
         self.ssh_enabled = config.ssh.enabled;
         self.ssh_helper_path = config.ssh.image_paste_helper.clone().unwrap_or_default();
@@ -462,6 +470,8 @@ impl SettingsState {
         config.document.pdf.margin_right = self.doc_margin_right.clone();
         config.document.pdf.margin_bottom = self.doc_margin_bottom.clone();
         config.document.pdf.margin_left = self.doc_margin_left.clone();
+        config.document.reader.font_size = self.reader_font_size.clone();
+        config.document.reader.theme = self.reader_theme.clone();
         // SSH
         config.ssh.enabled = self.ssh_enabled;
         config.ssh.image_paste_helper = if self.ssh_helper_path.is_empty() {
@@ -513,7 +523,7 @@ impl SettingsState {
             SettingsCategory::General => 9,
             SettingsCategory::Layout => 4, // file_browser, preview, right_panel, claude_height
             SettingsCategory::Paths => 11, // AI commands, lazygit, browser, editor, export
-            SettingsCategory::Document => 23,
+            SettingsCategory::Document => 25,
             SettingsCategory::Ssh => 3, // enabled, helper path, reset hint
             SettingsCategory::About => 0,
         }
@@ -593,6 +603,8 @@ impl SettingsState {
                 20 => Some(SettingsField::DocMarginRight),
                 21 => Some(SettingsField::DocMarginBottom),
                 22 => Some(SettingsField::DocMarginLeft),
+                23 => Some(SettingsField::ReaderFontSize),
+                24 => Some(SettingsField::ReaderTheme),
                 _ => None,
             },
             SettingsCategory::Ssh => match self.selected_idx {
@@ -672,6 +684,8 @@ impl SettingsState {
                 SettingsField::DocMarginRight => self.doc_margin_right.clone(),
                 SettingsField::DocMarginBottom => self.doc_margin_bottom.clone(),
                 SettingsField::DocMarginLeft => self.doc_margin_left.clone(),
+                SettingsField::ReaderFontSize => self.reader_font_size.clone(),
+                SettingsField::ReaderTheme => self.reader_theme.clone(),
                 SettingsField::SshHelperPath => self.ssh_helper_path.clone(),
                 SettingsField::Browser | SettingsField::ExternalEditor => unreachable!(),
                 SettingsField::CheckForUpdates => {
@@ -914,6 +928,8 @@ impl SettingsState {
                 SettingsField::DocMarginRight => self.doc_margin_right = value,
                 SettingsField::DocMarginBottom => self.doc_margin_bottom = value,
                 SettingsField::DocMarginLeft => self.doc_margin_left = value,
+                SettingsField::ReaderFontSize => self.reader_font_size = value,
+                SettingsField::ReaderTheme => self.reader_theme = value,
                 SettingsField::SshHelperPath => self.ssh_helper_path = value,
                 SettingsField::CheckForUpdates => {} // Action, not a field to edit
                 SettingsField::SshEnabled | SettingsField::ResetSshHint => {} // Toggled inline above
@@ -1585,7 +1601,29 @@ fn render_document(frame: &mut Frame, area: Rect, state: &SettingsState) {
             &state.input_buffer,
             state.input_cursor,
         ),
+        format_setting(
+            "Reader View Font Size (e.g. 17px)",
+            &state.reader_font_size,
+            state.selected_idx == 23,
+            state.editing.as_ref() == Some(&SettingsField::ReaderFontSize),
+            &state.input_buffer,
+            state.input_cursor,
+        ),
+        format_setting(
+            "Reader View Theme (auto/light/dark/sepia)",
+            &state.reader_theme,
+            state.selected_idx == 24,
+            state.editing.as_ref() == Some(&SettingsField::ReaderTheme),
+            &state.input_buffer,
+            state.input_cursor,
+        ),
     ];
+
+    // The list has more rows than a small terminal shows: keep the selected
+    // row in view instead of letting the tail fall off the dialog.
+    let visible = (area.height as usize).max(1);
+    let offset = (state.selected_idx + 1).saturating_sub(visible);
+    let items: Vec<ListItem<'static>> = items.into_iter().skip(offset).collect();
 
     let list = create_settings_list(items);
     frame.render_widget(list, area);

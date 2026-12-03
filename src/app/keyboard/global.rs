@@ -1,5 +1,6 @@
 //! Global keyboard shortcuts that fire regardless of which pane is active —
-//! help (F12), about (F10), F7 ~/.claude jump, F9 copy-N-lines / file-menu,
+//! help (F12), about (F10), F7 ~/.claude jump, Shift+F4 reader view,
+//! F9 copy-N-lines / file-menu,
 //! F11 universal paste, Ctrl+P/O/X pickers, Shift+F2 external editor,
 //! F8 settings, Ctrl+Shift+W wizard. Returns true when the key was consumed
 //! so the caller can stop routing it further.
@@ -41,6 +42,15 @@ impl App {
                     self.file_browser.load_directory();
                     self.active_pane = PaneId::FileBrowser;
                 }
+            }
+            return true;
+        }
+
+        // Shift+F4: reader view of the Terminal or AI pane in the browser.
+        // Must stay ahead of the plain F4 focus switch, which ignores modifiers.
+        if key.code == KeyCode::F(4) && key.modifiers.contains(KeyModifiers::SHIFT) {
+            if matches!(self.active_pane, PaneId::Claude | PaneId::Terminal) {
+                self.open_reader_view_dialog();
             }
             return true;
         }

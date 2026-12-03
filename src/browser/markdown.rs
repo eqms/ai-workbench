@@ -101,6 +101,37 @@ fn convert_single_md(
     Ok((html, tmp))
 }
 
+/// Render a Markdown string to an HTML fragment (no page frame).
+///
+/// Used for text that does not come from a file — the agent messages in the
+/// pane reader view. Raw HTML is neutralized exactly as for file previews;
+/// heading ids are left out because several fragments share one page.
+pub(crate) fn markdown_fragment(md: &str) -> String {
+    markdown_fragment_impl(md, false)
+}
+
+/// Like [`markdown_fragment`], but every line break in the source stays a
+/// line break. For text a person typed into a prompt: there a single newline
+/// is meant, while Markdown would fold it into the paragraph.
+pub(crate) fn markdown_fragment_keep_breaks(md: &str) -> String {
+    markdown_fragment_impl(md, true)
+}
+
+fn markdown_fragment_impl(md: &str, keep_breaks: bool) -> String {
+    use pulldown_cmark::{html, Event, Options, Parser};
+
+    let events: Vec<Event> = Parser::new_ext(md, Options::all())
+        .map(|event| match event {
+            Event::SoftBreak if keep_breaks => Event::HardBreak,
+            other => other,
+        })
+        .collect();
+    let events = neutralize_raw_html(events);
+    let mut out = String::new();
+    html::push_html(&mut out, events.into_iter());
+    out
+}
+
 /// Collect relative `.md` link hrefs from rendered HTML.
 /// Returns raw href values like `"USAGE.md"`, `"./INSTALL.md#section"`.
 fn collect_md_links(html: &str) -> Vec<String> {

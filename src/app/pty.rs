@@ -126,7 +126,14 @@ impl App {
         let rows = 24;
         let cols = 80;
 
-        match PseudoTerminal::spawn(&claude_cmd, rows, cols, &cwd, true) {
+        match PseudoTerminal::spawn(
+            &claude_cmd,
+            rows,
+            cols,
+            &cwd,
+            true,
+            self.config.pty.scrollback_lines,
+        ) {
             Ok(pty) => {
                 self.terminals.insert(PaneId::Claude, pty);
                 self.claude_error = None;
@@ -149,7 +156,14 @@ impl App {
         self.claude_command_used = command.join(" ");
 
         let cwd = self.file_browser.current_dir.clone();
-        match PseudoTerminal::spawn(&command, 24, 80, &cwd, true) {
+        match PseudoTerminal::spawn(
+            &command,
+            24,
+            80,
+            &cwd,
+            true,
+            self.config.pty.scrollback_lines,
+        ) {
             Ok(pty) => {
                 self.terminals.insert(PaneId::Claude, pty);
                 self.claude_error = None;
@@ -378,7 +392,7 @@ impl App {
             _ => return,
         };
 
-        match PseudoTerminal::new(&cmd, rows, cols, &cwd) {
+        match PseudoTerminal::new(&cmd, rows, cols, &cwd, self.config.pty.scrollback_lines) {
             Ok(pty) => {
                 self.terminals.insert(pane_id, pty);
                 match pane_id {
@@ -425,7 +439,13 @@ impl App {
         self.terminals.remove(&PaneId::LazyGit);
 
         // Create new PTY in current directory
-        if let Ok(pty) = PseudoTerminal::new(&lazygit_cmd, rows, cols, &cwd) {
+        if let Ok(pty) = PseudoTerminal::new(
+            &lazygit_cmd,
+            rows,
+            cols,
+            &cwd,
+            self.config.pty.scrollback_lines,
+        ) {
             self.terminals.insert(PaneId::LazyGit, pty);
         }
     }
@@ -493,9 +513,14 @@ impl App {
             };
 
             // Start a fresh shell/process
-            if let Ok(new_pty) =
-                PseudoTerminal::spawn(&cmd, rows, cols, &cwd, pane_id == PaneId::Claude)
-            {
+            if let Ok(new_pty) = PseudoTerminal::spawn(
+                &cmd,
+                rows,
+                cols,
+                &cwd,
+                pane_id == PaneId::Claude,
+                self.config.pty.scrollback_lines,
+            ) {
                 self.terminals.insert(pane_id, new_pty);
             }
         }
@@ -551,9 +576,14 @@ impl App {
         };
 
         // Start a fresh shell/process
-        if let Ok(new_pty) =
-            PseudoTerminal::spawn(&cmd, rows, cols, &cwd, pane_id == PaneId::Claude)
-        {
+        if let Ok(new_pty) = PseudoTerminal::spawn(
+            &cmd,
+            rows,
+            cols,
+            &cwd,
+            pane_id == PaneId::Claude,
+            self.config.pty.scrollback_lines,
+        ) {
             self.terminals.insert(pane_id, new_pty);
         }
     }

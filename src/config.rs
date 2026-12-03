@@ -829,6 +829,68 @@ pub struct DocumentConfig {
     pub sizes: DocSizeConfig,
     #[serde(default)]
     pub pdf: PdfPageConfig,
+    #[serde(default)]
+    pub reader: ReaderConfig,
+}
+
+/// Look of the pane reader view (Shift+F4). Separate from the document sizes
+/// above: those are tuned for print (PDF export), this page is read on screen.
+#[derive(Debug, Deserialize, Serialize, Clone)]
+pub struct ReaderConfig {
+    /// Base text size as a CSS length (`17px`, `12pt`, `1.1rem`, `110%`).
+    #[serde(default = "default_reader_font_size")]
+    pub font_size: String,
+    /// `auto` (follow the system), `light`, `dark` or `sepia`.
+    #[serde(default = "default_reader_theme")]
+    pub theme: String,
+}
+
+fn default_reader_font_size() -> String {
+    "17px".to_string()
+}
+fn default_reader_theme() -> String {
+    "auto".to_string()
+}
+
+impl Default for ReaderConfig {
+    fn default() -> Self {
+        Self {
+            font_size: default_reader_font_size(),
+            theme: default_reader_theme(),
+        }
+    }
+}
+
+impl ReaderConfig {
+    /// Themes the reader page knows.
+    pub const THEMES: [&'static str; 4] = ["auto", "light", "dark", "sepia"];
+
+    /// The configured size if it is a plain CSS length, otherwise the default.
+    /// The value is written into the page, so nothing but `<number><unit>`
+    /// may pass.
+    pub fn css_font_size(&self) -> String {
+        let value = self.font_size.trim();
+        let digits = value
+            .find(|c: char| !c.is_ascii_digit() && c != '.')
+            .unwrap_or(value.len());
+        let (number, unit) = value.split_at(digits);
+        let valid = number.parse::<f32>().is_ok_and(|n| n > 0.0)
+            && matches!(unit, "px" | "pt" | "em" | "rem" | "%");
+        if valid {
+            value.to_string()
+        } else {
+            default_reader_font_size()
+        }
+    }
+
+    /// The configured theme if it is a known one, otherwise `auto`.
+    pub fn theme_name(&self) -> &'static str {
+        let wanted = self.theme.trim().to_ascii_lowercase();
+        Self::THEMES
+            .into_iter()
+            .find(|t| *t == wanted)
+            .unwrap_or("auto")
+    }
 }
 
 impl DocumentConfig {

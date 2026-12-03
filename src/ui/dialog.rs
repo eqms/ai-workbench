@@ -53,6 +53,10 @@ pub enum DialogAction {
     },
     /// Copy last N lines from terminal (line count from dialog input)
     CopyLastLines,
+    /// Open the reader view of a pane (value is the line/turn limit)
+    ReaderView {
+        pane: crate::types::PaneId,
+    },
     /// Navigate to a specific path
     GoToPath,
     /// Open a Markdown file as HTML preview in browser

@@ -8,6 +8,7 @@ mod job_state;
 mod keyboard;
 mod mouse;
 pub(crate) mod pty;
+mod reader_view;
 mod ssh_paste;
 mod update;
 
@@ -269,7 +270,14 @@ impl App {
             let claude_cmd = Self::build_ai_command(&config, backend, &opts);
             claude_command_str = claude_cmd.join(" ");
 
-            match PseudoTerminal::spawn(&claude_cmd, rows, cols, &cwd, true) {
+            match PseudoTerminal::spawn(
+                &claude_cmd,
+                rows,
+                cols,
+                &cwd,
+                true,
+                config.pty.scrollback_lines,
+            ) {
                 Ok(pty) => {
                     terminals.insert(PaneId::Claude, pty);
                 }
@@ -290,7 +298,7 @@ impl App {
             } else {
                 config.pty.lazygit_command.clone()
             };
-            match PseudoTerminal::new(&lazygit_cmd, rows, cols, &cwd) {
+            match PseudoTerminal::new(&lazygit_cmd, rows, cols, &cwd, config.pty.scrollback_lines) {
                 Ok(pty) => {
                     terminals.insert(PaneId::LazyGit, pty);
                 }
@@ -312,7 +320,7 @@ impl App {
             let mut cmd = vec![shell.clone()];
             cmd.extend(args.clone());
 
-            match PseudoTerminal::new(&cmd, rows, cols, &cwd) {
+            match PseudoTerminal::new(&cmd, rows, cols, &cwd, config.pty.scrollback_lines) {
                 Ok(pty) => {
                     terminals.insert(PaneId::Terminal, pty);
                 }

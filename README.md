@@ -131,6 +131,7 @@ cd ai-workbench && cargo build --release
 | E | Edit file (in Preview) |
 | Ctrl+X | Export Markdown/PDF (format chooser) |
 | Shift+F2 | Open in External Editor (context-aware) |
+| Shift+F4 | Reader view: pane content as a readable page in the browser (AI and Terminal pane; `Ctrl+B o` in the Terminal) |
 | Ctrl+S | Selection mode (in Terminal/Preview) |
 | Ctrl+C | Copy selection to System Clipboard |
 | F11 | Universal Paste — inject system clipboard into active pane (XRDP / broken bracketed-paste workaround) |
@@ -339,6 +340,7 @@ cd ai-workbench && cargo build --release
 | E | Datei bearbeiten (in Vorschau) |
 | Ctrl+X | Markdown/PDF exportieren (Format-Auswahl) |
 | Shift+F2 | In externem Editor öffnen (kontextabhängig) |
+| Shift+F4 | Leseansicht: Pane-Inhalt als lesbare Seite im Browser (KI- und Terminal-Pane; im Terminal `Ctrl+B o`) |
 | Ctrl+S | Auswahlmodus (in Terminal/Vorschau) |
 | Ctrl+C | Auswahl in System-Clipboard kopieren |
 | F11 | Universal Paste — System-Clipboard in aktive Pane einfügen (Workaround für XRDP / defektes Bracketed-Paste-Forwarding) |

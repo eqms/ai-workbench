@@ -31,6 +31,7 @@
 | Shift+F8 | Settings |
 | F9 | File Menu (File Browser) / Copy last command block (Terminal) or last N lines (Claude, LazyGit) |
 | Shift+F9 | Copy last N lines with interactive count input (Terminal panes) |
+| Shift+F4 | Reader view: open the pane content as a readable page in the browser (AI pane and Terminal pane) |
 
 In a backend startup screen, `Tab` / `Shift+Tab` changes the section, arrow keys change the selected option, and text can be entered directly in Model or Agent sections. `Enter` starts with the displayed selections; `Esc` starts with configured defaults. Claude's startup screen can be switched off in Settings → General → *Show Claude Start Dialog*: Claude then starts straight away with the values last confirmed there with `Enter` for the project it was launched in.
 
@@ -156,6 +157,50 @@ Note: `Ctrl+C` and `Ctrl+X` without an active selection operate on the current l
 
 **Mouse-wheel scrolling:** When the inner application has mouse tracking enabled (Claude Code fullscreen renderer, LazyGit), wheel events are forwarded to the application so it scrolls its own view. On the alternate screen without mouse tracking (e.g. `less`, `vim`), arrow keys are sent instead. Otherwise (plain shell) the wheel scrolls the local scrollback buffer as before. `Shift+PgUp/PgDn` always scrolls the local scrollback.
 
+#### Reader View (Shift+F4, Ctrl+B o)
+
+Terminal output and agent answers are hard to read inside a narrow pane. The
+reader view opens the content of the focused pane as a formatted page in the
+browser — the same way `o` previews a file.
+
+- **AI pane (Claude Code):** the page is built from the session transcript
+  Claude Code writes itself, so answers appear as rendered Markdown with
+  headings, tables and code blocks. Tool calls are collapsed to one line each
+  and can be expanded individually or all at once.
+- **Terminal pane:** the scrollback (as deep as `pty.scrollback_lines`,
+  default 1000; Settings → General) is split into blocks of
+  command and output at each shell prompt.
+- **Copy buttons:** every code block and every output block has one. On a
+  command line the button copies the command without the prompt glyph; on an
+  agent answer **Copy Markdown** copies the Markdown source.
+- **Amount:** a dialog asks how much to show. Enter shows everything; a number
+  limits the view to the last N lines (Terminal) or the last N turns (AI pane —
+  a turn is one of your messages plus everything the agent answered).
+- **Text size and theme:** the page starts with the values from Settings →
+  Document (**Reader View Font Size**, default `17px`, and **Reader View
+  Theme**: `auto`, `light`, `dark` or `sepia`; `auto` follows the system). In
+  `config.yaml` these are `document.reader.font_size` and
+  `document.reader.theme`. On the page, **A−** / **A+** and the theme list
+  change both for the open view without touching the setting.
+- Your own messages are rendered as Markdown as well; their line breaks stay
+  as typed.
+
+In the Terminal pane keys go to the shell, so the shortcut there is
+`Ctrl+B o`; `Shift+F4` works in the AI pane (and in the Terminal pane when the
+prefix key is switched off).
+
+Limits: other agents (OpenCode, Pi, Codex, Antigravity) have no transcript
+reader yet — for them, and for full-screen programs in the Terminal pane, the
+page shows the text currently on the pane's screen. If the configured Claude
+command is a wrapper script, the session is picked as the most recent one of
+the project and the page says so.
+
+The page contains whatever was in the pane, including anything confidential
+that was printed there. Locally it is a temporary file that is deleted when
+the workbench exits. Over SSH without file transfer a copy is kept as
+`<export dir>/.preview/terminal.html` or `agent.html` (overwritten each time,
+not deleted) — remove it yourself if the content is sensitive.
+
 #### User Terminal Prefix Key (F6, Ctrl+B)
 
 In the **User Terminal pane (F6)** all keys — including **F1–F12** and **Ctrl+X / Ctrl+S / Ctrl+O / Ctrl+P / Ctrl+E** — are sent straight to the running program, so full-screen TUIs like **nano**, **mc** (Midnight Commander) and **vim** work correctly. Workbench commands are reached through a tmux-style prefix:
@@ -167,6 +212,7 @@ In the **User Terminal pane (F6)** all keys — including **F1–F12** and **Ctr
 | Ctrl+B ? (or h) | Help |
 | Ctrl+B s | Start terminal selection |
 | Ctrl+B c | Copy last command output |
+| Ctrl+B o | Reader view of the terminal content in the browser |
 | Ctrl+B Ctrl+B | Send a literal Ctrl+B to the terminal |
 | Ctrl+Q | Quit Workbench (always reserved, never passed through) |
 
@@ -515,6 +561,7 @@ Please attach the file when reporting a problem.
 | Shift+F8 | Einstellungen |
 | F9 | Datei-Menü (Dateibrowser) / Letzten Kommando-Block (Terminal) bzw. letzte N Zeilen (Claude, LazyGit) kopieren |
 | Shift+F9 | Letzte N Zeilen mit interaktiver Eingabe kopieren (Terminal-Bereiche) |
+| Shift+F4 | Leseansicht: Pane-Inhalt als lesbare Seite im Browser öffnen (KI-Pane und Terminal-Pane) |
 | F10 | Über |
 | F12 | Hilfe |
 | Esc | Dialoge/Hilfe schließen |
@@ -646,6 +693,53 @@ gefetcht, solange `git.auto_fetch` nicht gesetzt ist.
 
 **Mausrad-Scrollen:** Hat die innere Anwendung Mouse-Tracking aktiviert (Claude Code Fullscreen-Renderer, LazyGit), werden Wheel-Events an die Anwendung weitergeleitet, die dann selbst scrollt. Im Alternate Screen ohne Mouse-Tracking (z. B. `less`, `vim`) werden stattdessen Pfeiltasten gesendet. Andernfalls (normale Shell) scrollt das Mausrad wie bisher den lokalen Scrollback-Puffer. `Shift+PgUp/PgDn` scrollt immer den lokalen Scrollback.
 
+#### Leseansicht (Shift+F4, Ctrl+B o)
+
+Terminal-Ausgaben und Antworten des Agenten sind in einem schmalen Pane
+mühsam zu lesen. Die Leseansicht öffnet den Inhalt des fokussierten Panes als
+formatierte Seite im Browser — so wie `o` eine Datei als Vorschau öffnet.
+
+- **KI-Pane (Claude Code):** Die Seite entsteht aus dem Sitzungsprotokoll, das
+  Claude Code selbst schreibt. Antworten erscheinen deshalb als gerendertes
+  Markdown mit Überschriften, Tabellen und Codeblöcken. Werkzeugaufrufe sind
+  auf je eine Zeile eingeklappt und lassen sich einzeln oder alle auf einmal
+  aufklappen.
+- **Terminal-Pane:** Der Verlauf (so tief wie `pty.scrollback_lines`,
+  Standard 1000; Einstellungen → General) wird an jedem
+  Shell-Prompt in Blöcke aus Befehl und Ausgabe zerlegt.
+- **Copy-Schaltflächen:** Jeder Codeblock und jeder Ausgabeblock hat eine. Bei
+  einer Befehlszeile kopiert sie den Befehl ohne Prompt-Zeichen; bei einer
+  Antwort des Agenten kopiert **Copy Markdown** den Markdown-Quelltext.
+- **Umfang:** Ein Dialog fragt, wie viel gezeigt werden soll. Enter zeigt
+  alles; eine Zahl begrenzt die Ansicht auf die letzten N Zeilen (Terminal)
+  oder die letzten N Wechsel (KI-Pane — ein Wechsel ist eine eigene Nachricht
+  samt allem, was der Agent darauf geantwortet hat).
+- **Schriftgröße und Theme:** Die Seite startet mit den Werten aus
+  Einstellungen → Document (**Reader View Font Size**, Standard `17px`, und
+  **Reader View Theme**: `auto`, `light`, `dark` oder `sepia`; `auto` folgt
+  dem System). In der `config.yaml` sind das `document.reader.font_size` und
+  `document.reader.theme`. Auf der Seite ändern **A−** / **A+** und die
+  Theme-Liste beides für die geöffnete Ansicht, ohne die Einstellung zu
+  verändern.
+- Auch die eigenen Nachrichten werden als Markdown dargestellt; ihre
+  Zeilenumbrüche bleiben wie getippt.
+
+Im Terminal-Pane gehen Tasten an die Shell, das Kürzel lautet dort
+`Ctrl+B o`; `Shift+F4` gilt im KI-Pane (und im Terminal-Pane, wenn die
+Prefix-Taste abgeschaltet ist).
+
+Grenzen: Für andere Agenten (OpenCode, Pi, Codex, Antigravity) gibt es noch
+keinen Protokoll-Leser — bei ihnen und bei Vollbildprogrammen im Terminal-Pane
+zeigt die Seite den Text, der gerade auf dem Bildschirm des Panes steht. Ist
+das konfigurierte Claude-Kommando ein Wrapper-Skript, wird die jüngste Sitzung
+des Projekts genommen, und die Seite weist darauf hin.
+
+Die Seite enthält alles, was im Pane stand, auch Vertrauliches, das dort
+ausgegeben wurde. Lokal ist sie eine temporäre Datei, die beim Beenden der
+Workbench gelöscht wird. Über SSH ohne Dateiübertragung bleibt eine Kopie als
+`<Export-Verzeichnis>/.preview/terminal.html` bzw. `agent.html` liegen (wird
+jedes Mal überschrieben, nicht gelöscht) — bei sensiblem Inhalt selbst entfernen.
+
 #### Benutzer-Terminal Prefix-Taste (F6, Ctrl+B)
 
 Im **Benutzer-Terminal-Bereich (F6)** gehen alle Tasten — inklusive **F1–F12** und **Ctrl+X / Ctrl+S / Ctrl+O / Ctrl+P / Ctrl+E** — direkt an das laufende Programm, sodass Vollbild-TUIs wie **nano**, **mc** (Midnight Commander) und **vim** korrekt funktionieren. Workbench-Befehle erreicht man über eine tmux-artige Prefix-Taste:
@@ -657,6 +751,7 @@ Im **Benutzer-Terminal-Bereich (F6)** gehen alle Tasten — inklusive **F1–F12
 | Ctrl+B ? (oder h) | Hilfe |
 | Ctrl+B s | Terminal-Auswahl starten |
 | Ctrl+B c | Letzte Kommando-Ausgabe kopieren |
+| Ctrl+B o | Leseansicht des Terminal-Inhalts im Browser |
 | Ctrl+B Ctrl+B | Ein literales Ctrl+B an das Terminal senden |
 | Ctrl+Q | Workbench beenden (immer reserviert, wird nie durchgereicht) |
 

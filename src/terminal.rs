@@ -199,25 +199,41 @@ pub struct PseudoTerminal {
     output_pending: Arc<AtomicBool>,
     /// Unique per spawned PTY, see `instance_id()`.
     instance_id: usize,
+    /// PID of the process spawned into the PTY, see `child_pid()`.
+    child_pid: Option<u32>,
+    /// Working directory the process was started in, see `launch_cwd()`.
+    launch_cwd: std::path::PathBuf,
 }
 
 /// Source for `PseudoTerminal::instance_id`.
 static NEXT_INSTANCE_ID: AtomicUsize = AtomicUsize::new(1);
 
 impl PseudoTerminal {
-    pub fn new(command: &[String], rows: u16, cols: u16, cwd: &std::path::Path) -> Result<Self> {
-        Self::spawn(command, rows, cols, cwd, false)
+    pub fn new(
+        command: &[String],
+        rows: u16,
+        cols: u16,
+        cwd: &std::path::Path,
+        scrollback_lines: usize,
+    ) -> Result<Self> {
+        Self::spawn(command, rows, cols, cwd, false, scrollback_lines)
     }
 
     /// Spawn a PTY. With `relay_program_status`, program status reports
     /// (OSC 7501) are answered and queued for the host terminal — meant for
     /// the AI pane only, and a no-op unless the startup probe found support.
+    ///
+    /// `scrollback_lines` is the history depth of this pane
+    /// (`pty.scrollback_lines`), clamped to the range the settings dialog
+    /// accepts. It is fixed for the lifetime of the PTY: a changed setting
+    /// applies to panes started afterwards.
     pub fn spawn(
         command: &[String],
         rows: u16,
         cols: u16,
         cwd: &std::path::Path,
         relay_program_status: bool,
+        scrollback_lines: usize,
     ) -> Result<Self> {
         let status_relay = if relay_program_status {
             crate::program_status::host_reply().map(str::to_owned)
@@ -235,7 +251,7 @@ impl PseudoTerminal {
         let parser = Arc::new(Mutex::new(vt100::Parser::new_with_callbacks(
             rows,
             cols,
-            1000,
+            scrollback_lines.clamp(100, 100_000),
             PtyCallbacks::new(status_relay),
         )));
         let exited = Arc::new(AtomicBool::new(false));
@@ -266,10 +282,11 @@ impl PseudoTerminal {
         cmd.env("LANG", "en_US.UTF-8");
         cmd.env("LC_ALL", "en_US.UTF-8");
 
-        let _child = pair.slave.spawn_command(cmd)?;
+        let child = pair.slave.spawn_command(cmd)?;
+        let child_pid = child.process_id();
 
-        // We drop _child here, it runs in background.
-        // In a real app we might want to keep it to check exit status.
+        // We drop the child handle here, the process runs in the background.
+        drop(child);
 
         let writer: Arc<Mutex<Box<dyn Write + Send>>> =
             Arc::new(Mutex::new(pair.master.take_writer()?));
@@ -320,7 +337,21 @@ impl PseudoTerminal {
             exited,
             output_pending,
             instance_id: NEXT_INSTANCE_ID.fetch_add(1, Ordering::Relaxed),
+            child_pid,
+            launch_cwd: cwd.to_path_buf(),
         })
+    }
+
+    /// PID of the process started in this PTY (the agent CLI or the shell).
+    /// The reader view uses it to find the agent's own session record.
+    pub fn child_pid(&self) -> Option<u32> {
+        self.child_pid
+    }
+
+    /// Directory the process was started in. Not updated when the shell or
+    /// agent changes directory later.
+    pub fn launch_cwd(&self) -> &std::path::Path {
+        &self.launch_cwd
     }
 
     /// True once per batch of PTY output since the last call. The reader
@@ -792,6 +823,31 @@ mod tests {
     }
 
     use super::*;
+
+    /// The configured depth reaches the parser: 2500 lines survive in a
+    /// pane with room for 3000, where the former fixed 1000 would have cut
+    /// the first 1500.
+    #[cfg(unix)]
+    #[test]
+    fn scrollback_depth_comes_from_the_caller() {
+        let cmd = vec![
+            "/bin/sh".to_string(),
+            "-c".to_string(),
+            "seq 1 2500".to_string(),
+        ];
+        let pty = PseudoTerminal::new(&cmd, 24, 80, std::path::Path::new("/"), 3000).unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let mut lines = Vec::new();
+        while std::time::Instant::now() < deadline {
+            lines = pty.extract_all_lines();
+            if pty.has_exited() && lines.iter().any(|l| l == "2500") {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(lines.iter().any(|l| l == "1"), "first line was dropped");
+        assert!(lines.iter().any(|l| l == "2500"));
+    }
 
     #[test]
     fn collect_buffer_lines_reads_full_scrollback() {

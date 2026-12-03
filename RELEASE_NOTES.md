@@ -1,5 +1,51 @@
 # Release Notes
 
+## Version 1.19.0 (03.12.2026)
+
+The content of the Terminal pane and of the AI pane opens as a readable page in
+the browser.
+
+### Added
+
+- **[ADD] Reader view for the AI pane and the Terminal pane (Shift+F4,
+  `Ctrl+B o` in the Terminal).** Opens the pane content as a formatted page in
+  the configured browser, through the same path as `o` (including the transfer
+  to the local machine over SSH). A dialog asks how much to show: Enter for
+  everything, or a number for the last N lines (Terminal) or turns (AI pane).
+  - *AI pane, Claude Code:* built from Claude Code's own session transcript,
+    so answers are rendered Markdown. Tool calls are collapsed. The session is
+    found through the record Claude Code keeps for the pane's process; when
+    the configured command is a wrapper, the most recent session of the
+    project is used and the page says so.
+  - *Terminal pane:* the scrollback, split into command/output blocks at each
+    shell prompt.
+  - *Copy buttons* on every code and output block; a command is copied without
+    its prompt glyph, an agent answer as Markdown source.
+  - Other agents have no transcript reader yet and show the pane's screen
+    text instead.
+  - *Text size and theme:* **Reader View Font Size** (default `17px`) and
+    **Reader View Theme** (`auto`, `light`, `dark`, `sepia`) in Settings →
+    Document, stored as `document.reader.*`. The page has A−/A+ and a theme
+    list for the open view. The user's own messages are rendered as Markdown
+    too, with their line breaks kept.
+- The page treats pane content as untrusted: text is escaped, raw HTML in
+  Markdown is neutralized, and a Content-Security-Policy allows only the
+  page's own script and no network access.
+
+### Fixed
+
+- **[FIX] `pty.scrollback_lines` is applied.** The setting (Settings →
+  General → Scrollback) existed but every pane ran with a fixed history of
+  1000 lines. It now sets the history depth of all three PTY panes, clamped to
+  100–100000. A changed value applies to panes started afterwards — restart
+  the workbench or the pane. This is also how far back F9 in the Terminal pane
+  and the reader view can reach.
+
+### Changed
+
+- New direct dependency `serde_json` (already part of the build through other
+  crates) for reading the transcript.
+
 ## Version 1.18.0 (17.11.2026)
 
 The Claude startup dialog works with the mouse and remembers its choices per
