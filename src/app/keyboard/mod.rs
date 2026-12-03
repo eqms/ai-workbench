@@ -194,6 +194,7 @@ impl App {
                 // Claude Code does (verified against 2.x) — sending the text
                 // raw made every newline act as Enter, so a multi-line paste
                 // was submitted line by line and appeared truncated.
+                let text = self.pasted_image_path(&text).unwrap_or(text);
                 if let Some(pty) = self.terminals.get_mut(&self.active_pane) {
                     let _ = pty.send_paste(&text);
                 }

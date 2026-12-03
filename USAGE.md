@@ -402,7 +402,28 @@ works** but **image paste (`Ctrl+V`)** in the Claude pane does **not** — Claud
 Code on the remote host can only see the remote clipboard, not the clipboard of
 your local machine.
 
-ai-workbench detects this scenario and integrates with
+**Built-in route — no helper needed.** An image can travel as text. Paste it
+Base64-encoded and ai-workbench decodes it, stores it as a file on the remote
+host and hands the pane the file path instead of the Base64 block. This works
+in the AI pane and in the Terminal pane, for PNG, JPEG, GIF and WebP.
+
+- **iTerm2:** with an image in the clipboard, `Cmd+V` asks how to paste it.
+  Choose **"Paste Base64-encoded content"** (tick "Remember my choice" to make
+  it the default).
+- **Any other terminal:** put the Base64 text into the clipboard yourself,
+  e.g. `base64 -i shot.png | pbcopy` on macOS, then paste as usual.
+
+The file lands in `~/.cache/ai-workbench/pasted-images/` (macOS:
+`~/Library/Caches/ai-workbench/pasted-images/`), readable only by you; files
+older than seven days are removed when the next image is pasted. The footer
+confirms each image with its size and path.
+
+The other choices of iTerm2's dialog do not help on a remote host: "Save to a
+temporary file and paste the path" pastes a path on your *local* machine, and
+"Upload" copies via scp to the host name the remote shell reports, which often
+does not resolve from your workstation.
+
+**Alternative: `cc-clip`** — makes a plain `Ctrl+V` work. ai-workbench integrates with
 [`cc-clip`](https://github.com/ShunmeiCho/cc-clip), an external bridge that
 forwards images from your local clipboard to the remote host over an SSH
 reverse tunnel.
@@ -431,7 +452,7 @@ ai-workbench --ssh-paste-diag
 
 The diagnostic checks (1) SSH session detection, (2) `cc-clip` on `$PATH`,
 and (3) reverse-tunnel reachability of port 9998. All three must pass for
-image paste to work.
+`Ctrl+V` image paste via `cc-clip`; the Base64 route needs none of them.
 
 **Behavior in the TUI:**
 
@@ -999,7 +1020,30 @@ auf einen Server) und ai-workbench dort startest, funktioniert **Text-Paste
 Claude-Pane **nicht** — Claude Code auf dem Server liest nur die Zwischenablage
 des Servers, nicht die Deines lokalen Rechners.
 
-ai-workbench erkennt diese Situation und integriert mit
+**Eingebauter Weg — ohne Hilfsprogramm.** Ein Bild kann als Text reisen. Füge
+es Base64-codiert ein: ai-workbench decodiert es, legt es als Datei auf dem
+Server ab und übergibt dem Pane den Dateipfad statt des Base64-Blocks. Das
+funktioniert im KI-Pane und im Terminal-Pane, für PNG, JPEG, GIF und WebP.
+
+- **iTerm2:** Liegt ein Bild in der Zwischenablage, fragt `Cmd+V`, wie es
+  eingefügt werden soll. Wähle **„Base64-codierten Inhalt einfügen“** (mit
+  „Meine Auswahl merken“ wird das zum Standard).
+- **Jedes andere Terminal:** Lege den Base64-Text selbst in die Zwischenablage,
+  unter macOS z. B. mit `base64 -i shot.png | pbcopy`, und füge wie gewohnt ein.
+
+Die Datei liegt in `~/.cache/ai-workbench/pasted-images/` (macOS:
+`~/Library/Caches/ai-workbench/pasted-images/`) und ist nur für Dich lesbar;
+Dateien, die älter als sieben Tage sind, werden beim nächsten eingefügten Bild
+entfernt. Die Fußzeile bestätigt jedes Bild mit Größe und Pfad.
+
+Die übrigen Angebote des iTerm2-Dialogs helfen auf einem Server nicht: „In
+temporärer Datei speichern und Pfad einfügen“ fügt einen Pfad auf Deinem
+*lokalen* Rechner ein, und „Hochladen“ kopiert per scp an den Hostnamen, den
+die entfernte Shell meldet — der ist von der Workstation aus oft nicht
+auflösbar.
+
+**Alternative: `cc-clip`** — damit funktioniert ein einfaches `Ctrl+V`.
+ai-workbench integriert mit
 [`cc-clip`](https://github.com/ShunmeiCho/cc-clip), einer externen Bridge
 die Bilder von der lokalen Zwischenablage über einen SSH-Reverse-Tunnel zum
 Server überträgt.
@@ -1028,7 +1072,8 @@ ai-workbench --ssh-paste-diag
 
 Die Diagnose prüft (1) SSH-Session-Erkennung, (2) `cc-clip` auf `$PATH`
 und (3) Reverse-Tunnel-Erreichbarkeit von Port 9998. Alle drei müssen
-grün sein, damit Bild-Paste funktioniert.
+grün sein, damit Bild-Paste per `Ctrl+V` über `cc-clip` funktioniert; der
+Base64-Weg braucht keines davon.
 
 **Verhalten im TUI:**
 

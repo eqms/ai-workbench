@@ -7,6 +7,7 @@ pub mod config;
 pub mod crashlog;
 pub mod filter;
 pub mod git;
+pub mod image_paste;
 pub mod input;
 pub mod keymap_check;
 pub mod program_status;

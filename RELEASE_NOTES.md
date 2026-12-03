@@ -1,5 +1,28 @@
 # Release Notes
 
+## Version 1.22.0 (03.12.2026)
+
+Screenshots reach a remote workbench without any helper.
+
+### Added
+
+- **[ADD] Image paste as Base64.** A paste that consists of a Base64-encoded
+  image (PNG, JPEG, GIF, WebP; a `data:image/…;base64,` URL works too) is
+  decoded, stored on the host the workbench runs on
+  (`~/.cache/ai-workbench/pasted-images/`, mode 0600, kept seven days) and
+  replaced by the file path before it reaches the AI or Terminal pane. iTerm2
+  offers exactly this for an image in the clipboard ("Paste Base64-encoded
+  content"); elsewhere `base64 -i shot.png | pbcopy` does it. This is the
+  route that works over SSH: the image travels through the terminal
+  connection itself, so no tunnel, daemon or upload is involved. F11 paste
+  takes the same path. Ordinary text is never touched — the whole paste must
+  be Base64 and decode to a known image signature.
+
+### Changed
+
+- **[CHG] SSH hint** in the footer now points at the Base64 route instead of
+  only at `cc-clip`.
+
 ## Version 1.21.0 (03.12.2026)
 
 Every dialog and menu can now be operated with the mouse.

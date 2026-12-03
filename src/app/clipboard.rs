@@ -272,6 +272,7 @@ impl App {
             PaneId::Claude | PaneId::LazyGit | PaneId::Terminal => {
                 // Same routing as the Event::Paste path: the inner application
                 // announces bracketed paste itself (see send_paste).
+                let text = self.pasted_image_path(&text).unwrap_or(text);
                 if let Some(pty) = self.terminals.get_mut(&self.active_pane) {
                     let _ = pty.send_paste(&text);
                 }

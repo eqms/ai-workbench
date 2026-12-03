@@ -460,6 +460,9 @@ impl PseudoTerminal {
     /// An end marker inside the pasted text itself is neutralized: it would end
     /// the block early and let the remainder execute as typed input.
     pub fn send_paste(&mut self, text: &str) -> Result<()> {
+        if text.is_empty() {
+            return Ok(());
+        }
         if !self.wants_bracketed_paste() {
             return self.write_input(text.as_bytes());
         }

@@ -26,7 +26,7 @@ impl App {
     /// - `config.ssh.enabled` and not yet `notification_dismissed`
     pub(super) fn show_ssh_image_paste_hint(&mut self) {
         self.ssh_image_paste_hint = Some((
-            "Image paste over SSH needs cc-clip — see Settings → SSH (or run --ssh-paste-diag)."
+            "Image paste over SSH: paste the image Base64-encoded (iTerm2 offers it) — see Settings → SSH."
                 .to_string(),
             std::time::Instant::now(),
         ));
@@ -34,5 +34,49 @@ impl App {
         // Best-effort persist — if the save fails (read-only FS, perms),
         // the hint will fire again next session, which is acceptable.
         let _ = crate::config::save_config(&self.config);
+    }
+
+    /// A paste that is a Base64-encoded image (see `crate::image_paste`) is
+    /// written to a file on this host; the returned text — the path plus a
+    /// trailing space — is what the terminal pane receives instead of the
+    /// Base64 block. `None` means "not an image, paste the text as it is".
+    ///
+    /// This is the route that works over SSH without any helper: the image
+    /// travels as text through the PTY and becomes a file where the agent
+    /// can read it.
+    pub(super) fn pasted_image_path(&mut self, text: &str) -> Option<String> {
+        // No terminal behind the pane (startup dialog still open): nothing
+        // could receive the path, so do not leave an orphaned file behind.
+        if !self.terminals.contains_key(&self.active_pane) {
+            return None;
+        }
+        let image = crate::image_paste::decode_image_paste(text)?;
+        let saved = crate::image_paste::save(&image).and_then(|path| {
+            crate::image_paste::path_for_paste(&path)
+                .map(|text| (path, text))
+                .ok_or_else(|| std::io::Error::other("cache path cannot be typed"))
+        });
+        match saved {
+            Ok((path, text)) => {
+                self.ssh_image_paste_hint = Some((
+                    format!(
+                        "Image saved ({} KB) — path pasted: {}",
+                        image.bytes.len().div_ceil(1024),
+                        path.display()
+                    ),
+                    std::time::Instant::now(),
+                ));
+                Some(format!("{text} "))
+            }
+            Err(e) => {
+                // Pasting several hundred kilobytes of Base64 into the agent
+                // helps nobody; drop the block and say why.
+                self.ssh_image_paste_hint = Some((
+                    format!("Pasted image could not be saved: {e}"),
+                    std::time::Instant::now(),
+                ));
+                Some(String::new())
+            }
+        }
     }
 }
