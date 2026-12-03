@@ -1,5 +1,31 @@
 # Release Notes
 
+## Version 1.20.0 (03.12.2026)
+
+A check for shortcut collisions, and Herdr as a recommended terminal host in
+the setup wizard.
+
+### Added
+
+- **[ADD] Shortcut check.** A terminal host such as Herdr binds keys of its
+  own; a key bound there never reaches the workbench, and the shortcut on it
+  silently does nothing (Herdr's defaults take `F2` and `Shift+F2`). The check
+  reads Herdr's `keys.json` and reports
+  - keys Herdr runs a command of its own on,
+  - Herdr keys that type a workbench shortcut (`Cmd+Left` sends `Ctrl+A`,
+    which toggles autosave),
+  - keys already handed to the terminal,
+  - and workbench keys assigned twice.
+
+  It is the last section of the F12 help and available from the shell as
+  `ai-workbench --shortcut-diag` (exit status 1 on a collision). The fix it
+  names: set `"<key>": "terminal"` in the `terminal` section of Herdr's keys
+  file.
+- **[ADD] Herdr in the setup wizard.** The dependency page lists Herdr as
+  optional and recommended: found (with the number of shortcut collisions) or
+  not found, with the place to get it. Looked up by install location only;
+  nothing is started or installed.
+
 ## Version 1.19.0 (03.12.2026)
 
 The content of the Terminal pane and of the AI pane opens as a readable page in

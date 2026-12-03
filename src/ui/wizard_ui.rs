@@ -232,6 +232,40 @@ fn render_dependencies(frame: &mut Frame, area: Rect, state: &WizardState) {
     };
     items.push(ListItem::new(lazygit_status));
 
+    // Herdr: a recommendation, not a dependency. Found → say whether its key
+    // bindings swallow workbench shortcuts; missing → say where to get it.
+    let herdr_status = if state.deps.herdr.found {
+        let collisions = crate::keymap_check::run().problem_count();
+        let detail = if collisions == 0 {
+            " - found, no shortcut collisions".to_string()
+        } else {
+            format!(
+                " - found, {} shortcut collision(s): see the end of the F12 help",
+                collisions
+            )
+        };
+        let color = if collisions == 0 {
+            Color::Green
+        } else {
+            Color::Yellow
+        };
+        Line::from(vec![
+            Span::styled("✓ ", Style::default().fg(color)),
+            Span::styled("Herdr", Style::default().add_modifier(Modifier::BOLD)),
+            Span::raw(detail),
+        ])
+    } else {
+        Line::from(vec![
+            Span::styled("○ ", Style::default().fg(Color::Yellow)),
+            Span::styled("Herdr", Style::default().add_modifier(Modifier::BOLD)),
+            Span::styled(
+                " - not found (optional, recommended terminal host: github.com/herdrdev/herdr-app)",
+                Style::default().fg(Color::DarkGray),
+            ),
+        ])
+    };
+    items.push(ListItem::new(herdr_status));
+
     // Shells header
     items.push(ListItem::new(Line::from("")));
     items.push(ListItem::new(Line::from(vec![Span::styled(

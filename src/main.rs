@@ -8,6 +8,7 @@ pub mod crashlog;
 pub mod filter;
 pub mod git;
 pub mod input;
+pub mod keymap_check;
 pub mod program_status;
 pub mod session;
 pub mod setup;
@@ -97,6 +98,14 @@ struct Args {
     /// see whether the terminal reports it (or a key binding intercepts it).
     #[arg(long)]
     key_diag: bool,
+
+    /// Check the workbench shortcuts for collisions and exit (without starting
+    /// the TUI): keys assigned twice inside the workbench, and keys the Herdr
+    /// terminal host binds itself, so that they never reach the workbench.
+    /// Exits with status 1 when a collision is found. The same report is at
+    /// the end of the F12 help.
+    #[arg(long)]
+    shortcut_diag: bool,
 }
 
 /// Approve the current directory's `./config.yaml` from the CLI and exit.
@@ -231,6 +240,29 @@ fn restore_terminal() {
     );
     let _ = crossterm::terminal::disable_raw_mode();
     let _ = std::io::stdout().flush();
+}
+
+/// Run the shortcut collision check from the CLI and exit.
+///
+/// Exit status 1 on a collision, so the check can gate a script.
+fn run_shortcut_diag_cli() -> Result<()> {
+    println!(
+        "ai-workbench v{} — shortcut check",
+        env!("CARGO_PKG_VERSION")
+    );
+    println!();
+    let report = keymap_check::run();
+    for line in report.lines() {
+        println!("{}", line);
+    }
+    match keymap_check::herdr_install_path() {
+        Some(path) => println!("Herdr installed: {}", path.display()),
+        None => println!("Herdr installed: no"),
+    }
+    if report.problem_count() > 0 {
+        std::process::exit(1);
+    }
+    Ok(())
 }
 
 /// Run clipboard diagnostic from CLI and exit.
@@ -628,6 +660,11 @@ fn main() -> Result<()> {
     // Handle --key-diag CLI mode (exit without starting TUI)
     if args.key_diag {
         return run_key_diag_cli();
+    }
+
+    // Handle --shortcut-diag CLI mode (exit without starting TUI)
+    if args.shortcut_diag {
+        return run_shortcut_diag_cli();
     }
 
     // Validate the positional backend argument early, before spinning up the

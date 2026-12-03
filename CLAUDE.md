@@ -122,6 +122,14 @@ pure, testable core.
 Config search order: `./config.yaml` (only when approved) →
 `~/.config/ai-workbench/config.yaml` → built-in defaults.
 
+### A new shortcut goes into `WORKBENCH_KEYS` too
+
+Key handlers are `match` arms spread over `src/app/keyboard/`; there is no
+registry. The shortcut check (`src/keymap_check.rs`, F12 help,
+`--shortcut-diag`) only knows the keys listed in `WORKBENCH_KEYS`. A shortcut
+added without an entry there is invisible to the check — a host that swallows
+it is then never reported.
+
 ### `crossterm` must stay at 0.28.x
 
 The `tui-textarea` fork (branch `update-ratatui`) imports crossterm 0.28 event

@@ -63,6 +63,9 @@ pub struct DependencyReport {
     pub antigravity_cli: DependencyStatus,
     pub ollama_cli: DependencyStatus,
     pub lazygit: DependencyStatus,
+    /// Herdr, a desktop app that hosts terminals and lists coding agents.
+    /// Recommended, never required; not part of `summary()`.
+    pub herdr: DependencyStatus,
     pub shells: Vec<DependencyStatus>,
     pub clipboard_helpers: ClipboardHelpers,
 }
@@ -79,6 +82,7 @@ impl DependencyReport {
             antigravity_cli: check_command("agy", &["--version"], false),
             ollama_cli: check_command("ollama", &["--version"], false),
             lazygit: check_command("lazygit", &["--version"], false),
+            herdr: check_herdr(),
             shells: check_available_shells(),
             clipboard_helpers: ClipboardHelpers::detect(),
         }
@@ -159,6 +163,18 @@ impl DependencyReport {
         }
 
         (found, missing_required, missing_optional)
+    }
+}
+
+/// Herdr is a GUI app: looked up by its install locations, never executed.
+fn check_herdr() -> DependencyStatus {
+    let path = crate::keymap_check::herdr_install_path();
+    DependencyStatus {
+        name: "Herdr".to_string(),
+        found: path.is_some(),
+        path,
+        version: None,
+        required: false,
     }
 }
 

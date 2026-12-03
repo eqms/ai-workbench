@@ -92,6 +92,64 @@ fn highlight_line(line: &Line, query: &str) -> Line<'static> {
     Line::from(spans)
 }
 
+/// The shortcut check as the last help section: workbench keys assigned
+/// twice, and keys the Herdr terminal host takes for itself.
+///
+/// `render` runs on every frame, the check reads a file: the result is kept
+/// for a few seconds, short enough that an edited keys file shows up while
+/// the help is open.
+fn shortcut_check_lines() -> Vec<Line<'static>> {
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    static CACHE: Mutex<Option<(Instant, Vec<String>)>> = Mutex::new(None);
+
+    let lines = {
+        let mut cache = CACHE
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        match cache.as_ref() {
+            Some((at, lines)) if at.elapsed() < Duration::from_secs(3) => lines.clone(),
+            _ => {
+                let lines = crate::keymap_check::run().lines();
+                *cache = Some((Instant::now(), lines.clone()));
+                lines
+            }
+        }
+    };
+
+    let mut out = vec![
+        Line::from(""),
+        Line::from(Span::styled(
+            "Shortcut Check",
+            Style::default()
+                .fg(Color::Yellow)
+                .add_modifier(Modifier::BOLD),
+        )),
+        Line::from("─".repeat(40)),
+    ];
+    for line in lines {
+        let trimmed = line.trim_start();
+        let color = if trimmed.starts_with('✗') {
+            Color::Red
+        } else if trimmed.starts_with('!') {
+            Color::Yellow
+        } else if trimmed.starts_with('✓') {
+            Color::Green
+        } else {
+            Color::Reset
+        };
+        out.push(Line::from(Span::styled(
+            format!("  {}", line),
+            Style::default().fg(color),
+        )));
+    }
+    out.push(Line::from(Span::styled(
+        "  Same report from the shell: ai-workbench --shortcut-diag",
+        Style::default().fg(Color::DarkGray),
+    )));
+    out
+}
+
 /// All help content lines
 fn help_content() -> Vec<Line<'static>> {
     vec![
@@ -900,7 +958,8 @@ pub fn render(frame: &mut Frame, state: &mut HelpState) {
     let footer_area = chunks[2];
 
     // Get help content
-    let content_lines = help_content();
+    let mut content_lines = help_content();
+    content_lines.extend(shortcut_check_lines());
 
     // Filter content based on search query
     let filtered_indices = filter_content(&content_lines, &state.search_query);

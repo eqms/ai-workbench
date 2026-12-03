@@ -515,6 +515,44 @@ or replaced via F8, or the workbench quits, its entry is cleared. Only the AI
 pane is relayed; on terminals without support nothing changes and no extra
 bytes are sent.
 
+### Shortcut Check
+
+A terminal host can bind keys of its own. Such a key never reaches the
+workbench, and the shortcut on it silently does nothing — Herdr's defaults, for
+example, use `F2` to rename a tab and `Shift+F2` to rename a space.
+
+The check compares the workbench shortcuts with Herdr's key bindings
+(`~/.config/herdr-app/keys.json`) and lists:
+
+| Mark | Meaning |
+|------|---------|
+| ✗ | Herdr runs its own command on this key; the workbench never gets it |
+| ! | A Herdr key types a workbench shortcut (`Cmd+Left` sends `Ctrl+A`, which toggles autosave) |
+| ✓ | The key is handed to the terminal, so the workbench receives it |
+
+It also says whether the workbench itself assigns a key twice.
+
+Where to find it: the last section of the **F12** help, or from the shell:
+
+```bash
+ai-workbench --shortcut-diag    # exit status 1 when a key is taken (✗)
+```
+
+To resolve a ✗, hand the key to the terminal in the `terminal` section of
+Herdr's keys file. Herdr reloads the file when it changes:
+
+```json
+"terminal": {
+  "f2": "terminal",
+  "shift-f2": "terminal"
+}
+```
+
+Only Herdr is checked. Shortcuts taken by the operating system or by another
+terminal are not visible from here; `ai-workbench --key-diag` shows which keys
+a terminal actually delivers. The setup wizard lists Herdr as an optional,
+recommended host and shows the number of collisions when it is installed.
+
 ### Crash Log
 
 If the app ever misbehaves — a pane stops updating, or the display falls apart —
@@ -1060,6 +1098,46 @@ Endet der Agent, wird er neu gestartet, per F8 ersetzt oder die Workbench
 beendet, verschwindet der Eintrag wieder. Weitergereicht wird nur der
 AI-Bereich; auf Terminals ohne Unterstützung ändert sich nichts, und es werden
 keine zusätzlichen Bytes gesendet.
+
+### Tastenkürzel-Prüfung
+
+Ein Terminal-Host kann eigene Tasten belegen. Eine solche Taste erreicht die
+Workbench nie, und das Kürzel darauf bleibt stumm wirkungslos — Herdr benennt
+im Standard zum Beispiel mit `F2` einen Tab und mit `Shift+F2` einen Space um.
+
+Die Prüfung vergleicht die Kürzel der Workbench mit Herdrs Tastenbelegung
+(`~/.config/herdr-app/keys.json`) und listet auf:
+
+| Zeichen | Bedeutung |
+|---------|-----------|
+| ✗ | Herdr führt auf dieser Taste einen eigenen Befehl aus; die Workbench bekommt sie nie |
+| ! | Eine Herdr-Taste tippt ein Workbench-Kürzel (`Cmd+Links` sendet `Ctrl+A`, das Autosave umschaltet) |
+| ✓ | Die Taste wird an das Terminal durchgereicht, die Workbench erhält sie |
+
+Außerdem steht dort, ob die Workbench selbst eine Taste doppelt vergibt.
+
+Zu finden ist sie als letzter Abschnitt der **F12**-Hilfe oder in der Shell:
+
+```bash
+ai-workbench --shortcut-diag    # Exit-Status 1, wenn eine Taste belegt ist (✗)
+```
+
+Um ein ✗ aufzulösen, wird die Taste im Abschnitt `terminal` von Herdrs
+Tastendatei an das Terminal durchgereicht. Herdr lädt die Datei bei jeder
+Änderung neu:
+
+```json
+"terminal": {
+  "f2": "terminal",
+  "shift-f2": "terminal"
+}
+```
+
+Geprüft wird nur Herdr. Kürzel, die das Betriebssystem oder ein anderes
+Terminal abfängt, sind von hier aus nicht sichtbar; `ai-workbench --key-diag`
+zeigt, welche Tasten ein Terminal tatsächlich liefert. Der
+Einrichtungsassistent führt Herdr als optionalen, empfohlenen Host und zeigt
+bei installiertem Herdr die Zahl der Kollisionen.
 
 ### Absturzprotokoll
 
