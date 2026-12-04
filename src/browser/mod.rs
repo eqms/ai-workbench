@@ -6,6 +6,7 @@
 pub mod iterm_transfer;
 pub mod markdown;
 pub mod opener;
+pub mod page_server;
 pub mod pane_export;
 pub mod pane_view;
 pub mod pdf_export;

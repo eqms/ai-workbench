@@ -483,6 +483,27 @@ fn run_open_diag_cli() -> Result<()> {
             println!("  are stripped (tmux/SSH), set ui.remote_transfer: \"iterm2\".");
         }
     }
+    println!();
+    match config.ui.remote_page_port {
+        0 => println!("Page server: off (ui.remote_page_port = 0)."),
+        port => {
+            println!(
+                "Page server: pages are served on 127.0.0.1:{} of this host (or the next",
+                port
+            );
+            println!("  free port up to nine above). Forward it once, then open the URL the");
+            println!("  footer shows in your local browser:");
+            println!("    ssh -L {p}:127.0.0.1:{p} <host>", p = port);
+            println!(
+                "  or in ~/.ssh/config: LocalForward {p} 127.0.0.1:{p}",
+                p = port
+            );
+            println!(
+                "  (Termius: host settings → Port Forwarding → Local, {}).",
+                port
+            );
+        }
+    }
     if std::env::var_os("TMUX").is_some() {
         println!();
         println!("Note: tmux detected — requires `set -g allow-passthrough on` (tmux ≥ 3.3)");

@@ -4,6 +4,20 @@ use crate::ui;
 
 use super::App;
 
+/// Footer prefix of a page-server URL (globe).
+pub(crate) const SERVED_FLASH_PREFIX: &str = "\u{1F310} ";
+/// Footer prefix of a file left on the server (floppy disk).
+pub(crate) const SAVED_FLASH_PREFIX: &str = "\u{1F4BE} ";
+
+/// A URL or path has to be read and maybe typed off, so it stays longer than
+/// the 2 s of an ordinary copy flash.
+pub(crate) fn flash_hold_secs(message: Option<&str>) -> u64 {
+    match message {
+        Some(m) if m.starts_with(SERVED_FLASH_PREFIX) || m.starts_with(SAVED_FLASH_PREFIX) => 12,
+        _ => 2,
+    }
+}
+
 impl App {
     pub(super) fn handle_menu_action(&mut self, action: ui::menu::MenuAction) {
         use ui::dialog::{DialogAction, DialogType};
@@ -517,6 +531,7 @@ impl App {
                                         crate::browser::remote_open::OpenKind::Export,
                                         &self.config.ui.browser,
                                         &self.config.ui.remote_transfer,
+                                        self.config.ui.remote_page_port,
                                     );
                                     self.set_open_flash(outcome);
                                 }
@@ -554,6 +569,7 @@ impl App {
                             crate::browser::remote_open::OpenKind::Export,
                             &browser,
                             &self.config.ui.remote_transfer,
+                            self.config.ui.remote_page_port,
                         );
                         self.set_open_flash(outcome);
                     }
@@ -587,6 +603,7 @@ impl App {
                             crate::browser::remote_open::OpenKind::Directory,
                             &browser,
                             &self.config.ui.remote_transfer,
+                            self.config.ui.remote_page_port,
                         );
                         if let crate::browser::remote_open::OpenOutcome::Error(e) = outcome {
                             self.clipboard_error_flash =
@@ -737,11 +754,19 @@ impl App {
             (path.to_path_buf(), false)
         };
 
-        let outcome = remote_open::open_or_transfer(
+        // Converted pages sit in a temp file with a random suffix; the page
+        // server shows them under the source's name instead.
+        let page_name = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .map(|stem| format!("{}.html", stem));
+        let outcome = remote_open::open_or_transfer_named(
             &preview_path,
+            page_name.as_deref().filter(|_| is_temp),
             remote_open::OpenKind::Preview,
             &self.config.ui.browser,
             &self.config.ui.remote_transfer,
+            self.config.ui.remote_page_port,
         );
 
         // A temp /tmp path is useless to the user on a remote host — copy the
@@ -789,8 +814,34 @@ impl App {
             }
             OpenOutcome::KeptWithPath(p) => {
                 self.copy_flash_message = Some(format!(
-                    "\u{1F4BE} Saved on server: {} (open locally)",
+                    "{}Saved on server: {} (open locally)",
+                    SAVED_FLASH_PREFIX,
                     p.display()
+                ));
+                self.copy_flash_lines = 0;
+                self.last_copy_time = Some(std::time::Instant::now());
+            }
+            OpenOutcome::Served { url, transferred } => {
+                let outcome = crate::clipboard::copy_to_clipboard(&url);
+                let copied = outcome.is_success();
+                self.handle_copy_outcome(outcome);
+                let port = crate::browser::page_server::running_port()
+                    .unwrap_or(self.config.ui.remote_page_port);
+                self.copy_flash_message = Some(format!(
+                    "{}{}  ({}via SSH forward of port {}{})",
+                    SERVED_FLASH_PREFIX,
+                    url,
+                    if copied {
+                        "copied · open locally "
+                    } else {
+                        "open locally "
+                    },
+                    port,
+                    if transferred {
+                        " · copy in ~/Downloads"
+                    } else {
+                        ""
+                    }
                 ));
                 self.copy_flash_lines = 0;
                 self.last_copy_time = Some(std::time::Instant::now());

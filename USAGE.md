@@ -503,11 +503,45 @@ is instead **streamed to your local terminal**:
   on the server and its path is shown in the footer (`💾 Saved on server: …`);
   the TUI is never corrupted.
 
+#### Opening pages in your local browser (page server)
+
+With any SSH client — Termius included — the page can open in the browser on
+your own machine. On an SSH session the workbench also serves every page it
+would have opened (`o` preview, reader view `Ctrl+B o`, `Ctrl+X` exports) on
+`127.0.0.1:8765` **of the server**. Forward that port once per host:
+
+```
+ssh -L 8765:127.0.0.1:8765 user@host        # one-off
+LocalForward 8765 127.0.0.1:8765             # or in ~/.ssh/config, under Host
+```
+
+In Termius: host settings → **Port Forwarding** → **Local**, local port 8765,
+destination `127.0.0.1:8765`.
+
+After `o` or a reader export the footer shows the address for 12 seconds, e.g.
+`🌐 http://localhost:8765/3f9c…/README.html`, and puts it on the clipboard
+(over SSH via OSC 52, if your terminal allows it). Paste it into your local
+browser; in iTerm2 a Cmd-click on the address works too. Opening the same file
+again keeps the address, so a reload shows the new version. The part before
+the page name (`http://localhost:8765/3f9c…/`) lists all pages of this run.
+
+- The server listens on the loopback interface only, and every address carries
+  a random token created per run, so other users on the server cannot read the
+  pages. It serves only pages the workbench handed over, keeps the last 30 in
+  memory and stops with the workbench.
+- HTML or SVG files opened as they are (e.g. from a foreign repository) are
+  served sandboxed: their scripts do not run.
+- If 8765 is taken (a second workbench on the same server), the next free port
+  up to 8774 is used — the footer shows which; forward that one too.
+- iTerm2/WezTerm still get the file in `~/Downloads` as well.
+- Images that a Markdown file links from disk do not show over this route.
+
 **Config** (`~/.config/ai-workbench/config.yaml`, under `ui:`):
 
 ```yaml
 ui:
   remote_transfer: auto   # auto | off | iterm2 | wezterm
+  remote_page_port: 8765  # page server over SSH; 0 = off (Settings → Paths)
   intro_animation: true   # startup "Glitch & Scanline Reveal" intro (set false to skip)
 ```
 
@@ -1151,11 +1185,51 @@ die Datei bei einer SSH-Session stattdessen **an dein lokales Terminal
   bleibt auf dem Server, der Pfad wird im Footer angezeigt (`💾 Saved on
   server: …`); die TUI wird nie zerschossen.
 
+#### Seiten im lokalen Browser öffnen (Seiten-Server)
+
+Mit jedem SSH-Client – auch mit Termius – lässt sich die Seite im Browser
+auf dem eigenen Rechner öffnen. In einer SSH-Sitzung stellt die Workbench
+jede Seite, die sie öffnen würde (Vorschau mit `o`, Leseansicht `Ctrl+B o`,
+Export mit `Ctrl+X`), zusätzlich auf `127.0.0.1:8765` **des Servers**
+bereit. Diesen Port leitest Du einmal pro Host weiter:
+
+```
+ssh -L 8765:127.0.0.1:8765 user@host        # einmalig
+LocalForward 8765 127.0.0.1:8765             # oder in ~/.ssh/config unter Host
+```
+
+In Termius: Host-Einstellungen → **Port Forwarding** → **Local**, lokaler
+Port 8765, Ziel `127.0.0.1:8765`.
+
+Nach `o` oder einem Export aus der Leseansicht zeigt die Fußzeile 12 Sekunden
+lang die Adresse, etwa `🌐 http://localhost:8765/3f9c…/README.html`, und legt
+sie in die Zwischenablage (über SSH per OSC 52, sofern das Terminal es
+erlaubt). Im lokalen Browser einfügen; in iTerm2 genügt auch ein Cmd-Klick
+auf die Adresse. Wird dieselbe Datei erneut geöffnet, bleibt die Adresse
+gleich – ein Neuladen zeigt dann den neuen Stand. Der Teil vor dem Seitennamen
+(`http://localhost:8765/3f9c…/`) listet alle Seiten dieses Laufs.
+
+- Der Server lauscht nur auf der Loopback-Schnittstelle, und jede Adresse
+  enthält ein zufälliges Kennwort, das bei jedem Start neu entsteht – andere
+  Nutzer auf dem Server können die Seiten also nicht abrufen. Er liefert nur
+  Seiten aus, die die Workbench übergeben hat, behält die letzten 30 im
+  Speicher und endet mit der Workbench.
+- HTML- oder SVG-Dateien, die unverändert geöffnet werden (etwa aus einem
+  fremden Repository), liefert der Server abgeschottet aus: Ihre Skripte
+  laufen nicht.
+- Ist 8765 belegt (zweite Workbench auf demselben Server), nimmt sie den
+  nächsten freien Port bis 8774 – die Fußzeile zeigt, welchen; den dann
+  ebenfalls weiterleiten.
+- iTerm2/WezTerm bekommen die Datei weiterhin zusätzlich in `~/Downloads`.
+- Bilder, die eine Markdown-Datei von der Festplatte einbindet, erscheinen auf
+  diesem Weg nicht.
+
 **Konfiguration** (`~/.config/ai-workbench/config.yaml`, unter `ui:`):
 
 ```yaml
 ui:
   remote_transfer: auto   # auto | off | iterm2 | wezterm
+  remote_page_port: 8765  # Seiten-Server über SSH; 0 = aus (Einstellungen → Paths)
   intro_animation: true   # Startup-Intro „Glitch & Scanline Reveal" (false = überspringen)
 ```
 

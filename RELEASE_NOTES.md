@@ -1,5 +1,39 @@
 # Release Notes
 
+## Version 1.24.0 (04.12.2026)
+
+Browser pages now reach your own machine when the workbench runs on a server over SSH — with any SSH client, Termius included.
+
+### Added
+
+- **[ADD] Page server over SSH.** On an SSH session the workbench serves every
+  page it would open — `o` preview, reader view (`Ctrl+B o`, Shift+F4) and
+  `Ctrl+X` exports — on `127.0.0.1:8765` of the server. Forward the port once
+  per host (`ssh -L 8765:127.0.0.1:8765 user@host`, `LocalForward` in
+  `~/.ssh/config`, or Termius → Port Forwarding → Local) and open the address
+  the footer shows (for 12 seconds, also put on the clipboard) in your local
+  browser. Opening the same file again keeps the address; the address without
+  the page name lists all pages of the run.
+- **[ADD] Setting `ui.remote_page_port`** (Settings → Paths → "Page Port over
+  SSH"), default 8765; the next free port up to nine above is used when it is
+  taken, and `0` switches the server off. `ai-workbench --open-diag` prints
+  the forward to set up.
+
+### Security
+
+- The server listens on the loopback interface only; every address carries a
+  random token created per run, and requests must name `localhost` as host,
+  so other users on the server and web pages in your browser cannot read the
+  pages. HTML or SVG files served as they are (e.g. `o` on a file from a
+  foreign repository) are sandboxed, so their scripts cannot reach the other
+  pages. Connections, page count and memory are capped.
+
+### Changed
+
+- **[CHG] iTerm2 / WezTerm** still receive the file in `~/Downloads` in
+  addition to the served page. Paths of files left on the server now stay in
+  the footer for 12 seconds instead of 2.
+
 ## Version 1.23.0 (04.12.2026)
 
 The reader view exports exactly the part you need, with times, and every browser page shares one remembered look.

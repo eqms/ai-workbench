@@ -4,9 +4,14 @@
 //! configured browser). On an SSH session, opening on the *server* is wrong
 //! and corrupts the TUI, so instead the file is streamed to the user's Mac
 //! terminal via iTerm2 OSC 1337 (see [`crate::browser::iterm_transfer`]).
-//! Terminals without transfer support (e.g. Terminus/Tabby) fall back to
+//! Terminals without transfer support (e.g. Termius/Tabby) fall back to
 //! leaving the file on disk and reporting its path — never spawning a
 //! console browser that would hijack the TTY.
+//!
+//! In addition, every file that is not a directory is handed to the page
+//! server ([`crate::browser::page_server`]), which serves it on the server's
+//! loopback interface; through an SSH port forward the user opens it in the
+//! local browser, whatever the terminal.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -34,6 +39,10 @@ pub enum OpenOutcome {
     Transferred,
     /// Not transferred — the file stays on disk at this path.
     KeptWithPath(PathBuf),
+    /// Served by the page server at `url` (reachable through an SSH port
+    /// forward); `transferred` tells whether a copy also went to
+    /// `~/Downloads` via OSC 1337.
+    Served { url: String, transferred: bool },
     /// An error occurred (I/O, spawn, or transfer failure).
     Error(String),
 }
@@ -101,7 +110,30 @@ pub fn effective_capability(mode: &str) -> TransferCapability {
 /// - `kind`: controls the fallback when no transfer is possible.
 /// - `browser`: `config.ui.browser` (only used on the local path).
 /// - `mode`: `config.ui.remote_transfer`.
-pub fn open_or_transfer(path: &Path, kind: OpenKind, browser: &str, mode: &str) -> OpenOutcome {
+/// - `serve_port`: `config.ui.remote_page_port` (0 = no page server).
+pub fn open_or_transfer(
+    path: &Path,
+    kind: OpenKind,
+    browser: &str,
+    mode: &str,
+    serve_port: u16,
+) -> OpenOutcome {
+    open_or_transfer_named(path, None, kind, browser, mode, serve_port)
+}
+
+/// [`open_or_transfer`] with the name the page server shows instead of the
+/// file name, for temp files whose name carries a random suffix
+/// (`README.html` rather than `Company-README-x7Qp2a.html`): the URL then
+/// stays the same when the same file is opened again. A named page is one
+/// the workbench generated (own CSP); the page server sandboxes the others.
+pub fn open_or_transfer_named(
+    path: &Path,
+    page_name: Option<&str>,
+    kind: OpenKind,
+    browser: &str,
+    mode: &str,
+    serve_port: u16,
+) -> OpenOutcome {
     // Local session: unchanged behavior.
     if !crate::clipboard::is_ssh_session() {
         let result = match kind {
@@ -119,15 +151,31 @@ pub fn open_or_transfer(path: &Path, kind: OpenKind, browser: &str, mode: &str) 
         return OpenOutcome::KeptWithPath(path.to_path_buf());
     }
 
-    match effective_capability(mode) {
-        TransferCapability::Iterm2 | TransferCapability::WezTerm => match transfer_file(path) {
-            Ok(()) => OpenOutcome::Transferred,
-            Err(e) => OpenOutcome::Error(e),
-        },
-        // Kitty (different protocol) and None -> keep on disk, report path.
-        TransferCapability::Kitty | TransferCapability::None => {
-            OpenOutcome::KeptWithPath(path.to_path_buf())
+    let transfer = match effective_capability(mode) {
+        TransferCapability::Iterm2 | TransferCapability::WezTerm => Some(transfer_file(path)),
+        TransferCapability::Kitty | TransferCapability::None => None,
+    };
+    // The page server works with every terminal; a failure to start it
+    // (port 0, no free port) falls back to the transfer result below.
+    if serve_port != 0 {
+        if let Ok(url) = crate::browser::page_server::serve_file(
+            path,
+            page_name,
+            page_name.is_some(),
+            serve_port,
+        ) {
+            return OpenOutcome::Served {
+                url,
+                transferred: matches!(transfer, Some(Ok(()))),
+            };
         }
+    }
+
+    match transfer {
+        Some(Ok(())) => OpenOutcome::Transferred,
+        Some(Err(e)) => OpenOutcome::Error(e),
+        // Kitty (different protocol) and None -> keep on disk, report path.
+        None => OpenOutcome::KeptWithPath(path.to_path_buf()),
     }
 }
 

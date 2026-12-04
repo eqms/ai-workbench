@@ -136,9 +136,10 @@ impl App {
             .unwrap_or(false);
 
         // Compute copy flash state (2s duration after last F9 copy)
+        let hold = super::file_ops::flash_hold_secs(self.copy_flash_message.as_deref());
         let copy_flash = self
             .last_copy_time
-            .map(|t| t.elapsed().as_secs() < 2)
+            .map(|t| t.elapsed().as_secs() < hold)
             .unwrap_or(false);
         let copy_flash_lines = self.copy_flash_lines;
         let copy_flash_message = if copy_flash {

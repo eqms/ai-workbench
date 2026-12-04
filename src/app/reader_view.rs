@@ -146,11 +146,14 @@ impl App {
         // Deleted when the app exits; the browser needs it until then.
         self.temp_preview_files.push(tmp);
 
-        let outcome = remote_open::open_or_transfer(
+        let page_name = format!("{}.html", stem);
+        let outcome = remote_open::open_or_transfer_named(
             &page_path,
+            Some(&page_name),
             remote_open::OpenKind::Preview,
             &self.config.ui.browser,
             &self.config.ui.remote_transfer,
+            self.config.ui.remote_page_port,
         );
 
         // Over SSH without file transfer the temp path is of no use to the

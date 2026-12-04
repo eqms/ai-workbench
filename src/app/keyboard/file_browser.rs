@@ -81,6 +81,7 @@ impl App {
                     crate::browser::remote_open::OpenKind::Directory,
                     &self.config.ui.browser,
                     &self.config.ui.remote_transfer,
+                    self.config.ui.remote_page_port,
                 );
                 self.set_open_flash(outcome);
             }

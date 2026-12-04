@@ -100,6 +100,7 @@ ai-workbench ollama-pi         # Pi via Ollama launch
 - **App Dropdown** - auto-detect installed browsers/editors in Settings (macOS + Linux)
 - **Ctrl+X Markdown Export** - export as Markdown copy or PDF (native Typst engine, no external tools needed)
 - **Settings text fields support cursor navigation** — `←/→`, `Home`/`End`, `Delete`, `Backspace`, and `Ctrl+V` / `Cmd+V` paste in Shift+F8 input fields
+- **Browser pages over SSH** - on a remote host, `o` previews, reader-view pages and exports are served on the server's `127.0.0.1:8765`; forward the port once (`ssh -L 8765:127.0.0.1:8765`, or Termius port forwarding) and open the address from the footer in your local browser
 - **Image paste over SSH** - paste a screenshot Base64-encoded (iTerm2 offers it for an image in the clipboard) and the workbench stores it on the remote host and hands the agent the file path; no tunnel or helper
 - **Shortcut check** - `ai-workbench --shortcut-diag` and the end of the F12 help list keys a terminal host (Herdr) takes for itself, so a workbench shortcut that silently does nothing is found instead of guessed; the setup wizard recommends Herdr and shows the collisions
 - **Agent status for terminal hosts** - Herdr and other hosts that speak the program status protocol (OSC 7501) list the agent in the AI pane, with its working / blocked / idle state
@@ -316,6 +317,7 @@ ai-workbench ollama-pi         # Pi via Ollama launch
 - **App-Dropdown** - automatische Erkennung installierter Browser/Editoren in Settings (macOS + Linux)
 - **Ctrl+X Markdown-Export** - Export als Markdown-Kopie oder PDF (native Typst-Engine, keine externen Tools nötig)
 - **Einstellungs-Textfelder mit Cursor-Navigation** — `←/→`, `Home`/`End`, `Delete`, `Backspace` und `Ctrl+V` / `Cmd+V` Einfügen in Shift+F8-Eingabefeldern
+- **Browser-Seiten über SSH** - auf einem Server stellt die Workbench Vorschauen mit `o`, Seiten der Leseansicht und Exporte auf `127.0.0.1:8765` des Servers bereit; den Port einmal weiterleiten (`ssh -L 8765:127.0.0.1:8765` oder Port Forwarding in Termius) und die Adresse aus der Fußzeile im lokalen Browser öffnen
 - **Bild einfügen über SSH** - einen Screenshot Base64-codiert einfügen (iTerm2 bietet das für ein Bild in der Zwischenablage an); die Workbench legt ihn auf dem Server ab und übergibt dem Agenten den Dateipfad, ohne Tunnel oder Hilfsprogramm
 - **Tastenkürzel-Prüfung** - `ai-workbench --shortcut-diag` und das Ende der F12-Hilfe listen Tasten auf, die ein Terminal-Host (Herdr) für sich beansprucht; ein stumm wirkungsloses Workbench-Kürzel wird so gefunden statt erraten. Der Einrichtungsassistent empfiehlt Herdr und zeigt die Kollisionen
 - **Agent-Status für Terminal-Hosts** - Herdr und andere Hosts, die das Program-Status-Protokoll (OSC 7501) sprechen, führen den Agenten im AI-Bereich in ihrer Agent-Liste, mit Zustand Arbeitet / Blockiert / Leerlauf

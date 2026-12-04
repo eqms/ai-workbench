@@ -366,6 +366,13 @@ pub struct UiConfig {
     /// tmux/SSH stripping `TERM_PROGRAM`).
     #[serde(default = "default_remote_transfer")]
     pub remote_transfer: String,
+    /// Over SSH, pages that would open in the browser (`o`, reader view,
+    /// exports) are served on `127.0.0.1:<port>` of the server; forward the
+    /// port (`ssh -L 8765:127.0.0.1:8765 host`) and open the URL locally.
+    /// The next free port up to nine above is used when this one is taken.
+    /// `0` switches the page server off.
+    #[serde(default = "default_remote_page_port")]
+    pub remote_page_port: u16,
     /// Play the "Cyberpunk Glitch & Scanline Reveal" intro animation at startup.
     /// Set to `false` to skip it entirely (e.g. on slow/headless systems).
     #[serde(default = "default_true")]
@@ -379,6 +386,10 @@ pub struct UiConfig {
 
 fn default_remote_transfer() -> String {
     "auto".to_string()
+}
+
+fn default_remote_page_port() -> u16 {
+    8765
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -446,6 +457,7 @@ impl Default for Config {
                 external_editor: String::new(),
                 export_dir: String::new(),
                 remote_transfer: default_remote_transfer(),
+                remote_page_port: default_remote_page_port(),
                 intro_animation: true,
                 choose_backend_at_startup: true,
             },
