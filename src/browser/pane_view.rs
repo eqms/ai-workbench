@@ -597,6 +597,7 @@ pub(crate) fn parse_iso8601(text: &str) -> Option<i64> {
 
 /// Unix seconds as local time, `dd.mm.yyyy HH:MM:SS` — the date form the
 /// rest of the exports use.
+#[cfg(unix)]
 pub(crate) fn format_local_time(secs: i64) -> String {
     let time_t = secs as libc::time_t;
     // SAFETY: `tm` is plain data; `localtime_r` only writes into it.
@@ -613,6 +614,20 @@ pub(crate) fn format_local_time(secs: i64) -> String {
         tm.tm_hour,
         tm.tm_min,
         tm.tm_sec
+    )
+}
+
+/// Windows has no `localtime_r`; the release builds still compile there,
+/// so the time is shown in UTC (`dd.mm.yyyy HH:MM:SS UTC`).
+#[cfg(not(unix))]
+pub(crate) fn format_local_time(secs: i64) -> String {
+    let iso = format_utc_iso(secs); // yyyy-mm-ddTHH:MM:SSZ
+    format!(
+        "{}.{}.{} {} UTC",
+        &iso[8..10],
+        &iso[5..7],
+        &iso[0..4],
+        &iso[11..19]
     )
 }
 

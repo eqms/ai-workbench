@@ -1,5 +1,17 @@
 # Release Notes
 
+## Version 1.24.1 (04.12.2026)
+
+Release builds for Windows compile again, so 1.23.0 and 1.24.0 finally reach GitHub Releases, self-update and Homebrew.
+
+### Fixed
+
+- **[FIX] Windows release builds failed since 1.23.0.** The reader page's
+  timestamps used `localtime_r`, which Windows lacks, so the release workflow
+  stopped and published neither 1.23.0 nor 1.24.0. On Windows the times are
+  now shown in UTC; Linux and macOS keep local time. The page server's token
+  no longer depends on `/dev/urandom` there either.
+
 ## Version 1.24.0 (04.12.2026)
 
 Browser pages now reach your own machine when the workbench runs on a server over SSH — with any SSH client, Termius included.

@@ -411,14 +411,32 @@ fn content_type_for(name: &str) -> &'static str {
     }
 }
 
-/// 128 random bits as hex, from the kernel's generator (Linux and macOS
-/// only, like the rest of the workbench).
+/// 128 random bits as hex, from the kernel's generator.
+#[cfg(unix)]
 fn random_token() -> Result<String, String> {
     let mut bytes = [0u8; 16];
     std::fs::File::open("/dev/urandom")
         .and_then(|mut f| f.read_exact(&mut bytes))
         .map_err(|e| format!("random token: {}", e))?;
     Ok(bytes.iter().map(|b| format!("{:02x}", b)).collect())
+}
+
+/// Elsewhere (the Windows release builds): two hashers with the standard
+/// library's randomly seeded keys, which come from the OS generator.
+#[cfg(not(unix))]
+fn random_token() -> Result<String, String> {
+    use std::hash::{BuildHasher, Hasher};
+    let half = || {
+        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+        h.write_u128(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0),
+        );
+        h.finish()
+    };
+    Ok(format!("{:016x}{:016x}", half(), half()))
 }
 
 #[cfg(test)]
