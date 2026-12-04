@@ -96,6 +96,14 @@ impl App {
             return;
         }
 
+        // Reader view export selection. Before the Terminal passthrough: it is
+        // opened from the Terminal pane, whose keys would otherwise go to the
+        // shell.
+        if self.export_select.visible {
+            self.handle_export_select_key(key);
+            return;
+        }
+
         // Terminal-pane passthrough (tmux-style prefix). When the User Terminal
         // is focused and a prefix is configured, keys go straight to the PTY so
         // TUI apps (nano, mc, vim) work; Workbench commands are reached via the

@@ -305,6 +305,39 @@ impl App {
     /// highlight forward, ↑/k backward; Enter applies the highlighted backend
     /// (respawning the AI pane); Esc cancels without switching. In the startup
     /// launcher Space toggles "remember choice".
+    pub(super) fn handle_export_select_key(&mut self, key: KeyEvent) {
+        // Page look: stored in the settings, so it is changed on the app.
+        match key.code {
+            KeyCode::Char('v') => return self.change_reader_look(|r| r.cycle_theme()),
+            KeyCode::Char('+') | KeyCode::Char('=') => {
+                return self.change_reader_look(|r| r.step_font_size(1))
+            }
+            KeyCode::Char('-') => return self.change_reader_look(|r| r.step_font_size(-1)),
+            KeyCode::Char(' ') if self.export_select.on_look_row() => {
+                return self.change_reader_look(|r| r.cycle_theme())
+            }
+            _ => {}
+        }
+        let state = &mut self.export_select;
+        match key.code {
+            KeyCode::Esc => self.cancel_export_select(),
+            KeyCode::Enter => self.confirm_export_select(),
+            KeyCode::Down | KeyCode::Char('j') => state.move_by(1),
+            KeyCode::Up | KeyCode::Char('k') => state.move_by(-1),
+            KeyCode::PageDown => state.move_by(state.page_size()),
+            KeyCode::PageUp => state.move_by(-state.page_size()),
+            KeyCode::Home | KeyCode::Char('g') => state.home(),
+            KeyCode::End | KeyCode::Char('G') => state.end(),
+            KeyCode::Char(' ') => state.toggle_current(),
+            KeyCode::Char('a') => state.set_all(true),
+            KeyCode::Char('n') => state.set_all(false),
+            KeyCode::Char('t') => state.cycle_filter(),
+            KeyCode::Left | KeyCode::Char('h') => state.fold_current(true),
+            KeyCode::Right | KeyCode::Char('l') => state.fold_current(false),
+            _ => {}
+        }
+    }
+
     pub(super) fn handle_backend_switch_key(&mut self, key: KeyEvent) {
         match key.code {
             KeyCode::Esc => self.cancel_backend_switch(),

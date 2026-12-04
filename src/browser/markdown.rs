@@ -4,55 +4,13 @@ use anyhow::Result;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use crate::browser::template::TemplateContext;
 use crate::config::DocumentConfig;
 
-/// Build HTML document dynamically from DocumentConfig
-fn build_html_template(doc: &DocumentConfig) -> String {
-    let ctx = TemplateContext::new(doc);
-    format!(
-        r#"<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{title}}</title>
-    <style>
-        :root {{
-            color-scheme: light dark;
-        }}
-        {base_body}
-        {typography}
-        {code}
-        {blockquote}
-        img {{ max-width: 100%; height: auto; }}
-        {table}
-        {link}
-        ul, ol {{ padding-left: 2em; }}
-        li {{ margin: 0.25em 0; }}
-        hr {{ border: none; border-top: 1px solid #eee; margin: 2em 0; }}
-        {footer}
-        {dark_mode}
-    </style>
-</head>
-<body>
-{{content}}
-<div class="footer">
-    {footer_text}
-</div>
-</body>
-</html>"#,
-        base_body = ctx.base_body_css(),
-        typography = ctx.typography_css(),
-        code = ctx.code_css(),
-        blockquote = ctx.blockquote_css(),
-        table = ctx.table_css(),
-        link = ctx.link_css(),
-        footer = ctx.footer_css(),
-        dark_mode = ctx.dark_mode_css(),
-        footer_text = ctx.footer_text(),
-    )
-}
+/// Styles the reader frame lacks for whole documents.
+const FILE_PREVIEW_CSS: &str = "
+        img { max-width: 100%; height: auto; }
+        hr { border: none; border-top: 1px solid var(--border); margin: 2em 0; }
+";
 
 /// Convert a single markdown file to an HTML string without writing to disk.
 /// Returns (html_string, secure_temp_file).
@@ -90,10 +48,26 @@ fn convert_single_md(
     // Convert relative image paths to absolute file:// URLs
     let html_content = fix_image_paths(&html_content, &md_dir);
 
-    let template = build_html_template(doc);
-    let html = template
-        .replace("{title}", &crate::browser::html_escape(title))
-        .replace("{content}", &html_content);
+    // The reader frame (theme, text size, toolbar) — the same look as the
+    // pane reader view. Assembled by concatenation, so text in the file can
+    // never expand into a placeholder.
+    let file_name = md_path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let html = crate::browser::pane_view::page_with(
+        doc,
+        title,
+        &file_name,
+        None,
+        &html_content,
+        &crate::browser::pane_view::PageExtras {
+            css: FILE_PREVIEW_CSS,
+            images: true,
+            // The document brings its own headings.
+            no_heading: true,
+        },
+    );
 
     // Create secure temp file (O_EXCL) — content written after link rewriting
     let tmp = crate::browser::pdf_export::default_preview_file(md_path, project_name)?;
@@ -664,5 +638,20 @@ mod tests {
             "got: {}",
             result
         );
+    }
+
+    #[test]
+    fn test_preview_uses_the_reader_frame_and_allows_images() {
+        let dir = tempfile::tempdir().unwrap();
+        let md = dir.path().join("notes.md");
+        std::fs::write(&md, "# Notes\n\n![pic](pic.png)\n").unwrap();
+        let mut doc = DocumentConfig::default();
+        doc.reader.theme = "dark".into();
+        let (html, _tmp) = convert_single_md(&md, &doc, "test").unwrap();
+        assert!(html.contains("data-theme=\"dark\""));
+        assert!(html.contains("id=\"font-up\""), "size buttons missing");
+        assert!(html.contains("img-src file: data: https: http:"));
+        // The document's own heading, not a second one from the frame.
+        assert_eq!(html.matches("<h1").count(), 1);
     }
 }

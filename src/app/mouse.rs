@@ -537,6 +537,25 @@ impl App {
                     return;
                 }
 
+                // Reader view export selection: a click on a row toggles it,
+                // on a group's arrow folds it; time options and Enter / Esc
+                // are clickable. A click outside cancels — nothing is lost.
+                if self.export_select.visible {
+                    use crate::ui::export_select::SelectClick;
+                    match self.export_select.hit_test(x, y) {
+                        SelectClick::Row(index) => self.export_select.click_row(index),
+                        SelectClick::Fold(index) => self.export_select.click_fold(index),
+                        SelectClick::Filter(filter) => self.export_select.set_filter(filter),
+                        SelectClick::Theme(name) => self.change_reader_look(|r| r.set_theme(name)),
+                        SelectClick::SizeDown => self.change_reader_look(|r| r.step_font_size(-1)),
+                        SelectClick::SizeUp => self.change_reader_look(|r| r.step_font_size(1)),
+                        SelectClick::Confirm => self.confirm_export_select(),
+                        SelectClick::Cancel | SelectClick::Outside => self.cancel_export_select(),
+                        SelectClick::Inside => {}
+                    }
+                    return;
+                }
+
                 // Backend selection menu: rows, checkbox and the footer's
                 // Enter / Esc are clickable. A click outside cancels the F8
                 // menu; in the startup launcher it does nothing, because
@@ -1175,6 +1194,7 @@ impl App {
                     || self.fuzzy_finder.visible
                     || self.permission_mode_dialog.visible
                     || self.backend_switch.visible
+                    || self.export_select.visible
                     || self.claude_startup.visible
                     || self.wizard.visible
                     || self.menu.visible
@@ -1261,6 +1281,7 @@ impl App {
                     || self.fuzzy_finder.visible
                     || self.permission_mode_dialog.visible
                     || self.backend_switch.visible
+                    || self.export_select.visible
                     || self.claude_startup.visible
                     || self.wizard.visible
                     || self.menu.visible
@@ -1340,6 +1361,10 @@ impl App {
                     self.settings.scroll(true);
                     return;
                 }
+                if self.export_select.visible {
+                    self.export_select.move_by(3);
+                    return;
+                }
 
                 // Block scroll for all other modals
                 if self.settings.visible
@@ -1347,6 +1372,7 @@ impl App {
                     || self.fuzzy_finder.visible
                     || self.permission_mode_dialog.visible
                     || self.backend_switch.visible
+                    || self.export_select.visible
                     || self.claude_startup.visible
                     || self.wizard.visible
                     || self.menu.visible
@@ -1414,6 +1440,10 @@ impl App {
                     self.settings.scroll(false);
                     return;
                 }
+                if self.export_select.visible {
+                    self.export_select.move_by(-3);
+                    return;
+                }
 
                 // Block scroll for all other modals
                 if self.settings.visible
@@ -1421,6 +1451,7 @@ impl App {
                     || self.fuzzy_finder.visible
                     || self.permission_mode_dialog.visible
                     || self.backend_switch.visible
+                    || self.export_select.visible
                     || self.claude_startup.visible
                     || self.wizard.visible
                     || self.menu.visible

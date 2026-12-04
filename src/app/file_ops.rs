@@ -381,14 +381,6 @@ impl App {
                     }
                 }
             }
-            DialogAction::ReaderView { pane } => {
-                match crate::browser::pane_view::parse_limit(value.as_deref().unwrap_or("")) {
-                    Some(limit) => self.open_reader_view(pane, limit),
-                    None => self.set_clipboard_error_flash(
-                        "Reader view: enter a number, or nothing for everything".to_string(),
-                    ),
-                }
-            }
             DialogAction::GoToPath => {
                 if let Some(path_str) = value {
                     if !path_str.is_empty() {

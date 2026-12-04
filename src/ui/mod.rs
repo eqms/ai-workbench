@@ -5,6 +5,7 @@ pub mod boot_screen;
 pub mod claude_startup;
 pub mod dialog;
 pub mod drag_ghost;
+pub mod export_select;
 pub mod file_browser;
 pub mod footer;
 pub mod fuzzy_finder;

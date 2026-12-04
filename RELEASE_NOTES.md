@@ -1,5 +1,44 @@
 # Release Notes
 
+## Version 1.23.0 (04.12.2026)
+
+The reader view exports exactly the part you need, with times, and every browser page shares one remembered look.
+
+### Added
+
+- **[ADD] Export selection for the reader view (Shift+F4, `Ctrl+B o`).** The
+  number prompt is replaced by a selection dialog. **Export everything** stays
+  the default, so a plain Enter behaves as before. **Export selection** takes
+  only ticked entries: turns in the AI pane, grouped by working directory and
+  git branch (a compaction starts a new group), and commands in the Terminal
+  pane, grouped by the shell's working directory. A group ticks or unticks
+  all its entries at once. A time filter (**All / Last hour / Today**)
+  narrows either choice. Keyboard and mouse both work; the wheel scrolls.
+- **[ADD] Timestamps on the reader page.** Every message carries the time
+  from Claude Code's session transcript; every terminal command carries the
+  time it was entered. The pane notes command times (and the shell's working
+  directory) when Enter is pressed — the terminal buffer keeps none itself.
+- **[ADD] Group headings** on the page when the export spans more than one
+  group.
+- **[ADD] Theme and text size in the export dialog.** A **Look** row picks
+  Auto / Light / Dark / Sepia (`v`) and the text size (`+` / `-`); the choice
+  is saved at once and applies to every browser page the workbench opens.
+
+### Changed
+
+- **[CHG] `o` preview uses the reader page.** Markdown and source files opened
+  with `o` get the same theme, text size, margins, toolbar and copy buttons as
+  the reader view. Source code is coloured per theme instead of always dark.
+  Settings → Document calls the two values **Browser Page Font Size** and
+  **Browser Page Theme** now.
+- **[CHG] Side margins of the reader page halved.** At every window width the
+  left and right margin is now half of what it was.
+
+### Removed
+
+- **[CHG] The "last N lines/turns" prompt.** It counted lines and turns, not
+  characters, which made a value like 100 export far more than expected.
+
 ## Version 1.22.0 (03.12.2026)
 
 Screenshots reach a remote workbench without any helper.

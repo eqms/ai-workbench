@@ -117,6 +117,8 @@ pub struct App {
     pub agent_startup: ui::agent_startup::AgentStartupState,
     // AI backend selection menu (F8)
     pub backend_switch: ui::backend_switch::BackendSwitchState,
+    /// Export selection of the reader view (Shift+F4, `Ctrl+B o`).
+    pub export_select: ui::export_select::ExportSelectState,
     // Selected Claude permission mode
     pub claude_permission_mode: ClaudePermissionMode,
     // Whether Claude PTY is pending (waiting for permission mode selection)
@@ -382,6 +384,7 @@ impl App {
             permission_mode_dialog,
             agent_startup,
             backend_switch,
+            export_select: Default::default(),
             claude_permission_mode,
             claude_pty_pending,
             program_status_source: None,

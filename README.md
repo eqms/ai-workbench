@@ -85,7 +85,7 @@ ai-workbench ollama-pi         # Pi via Ollama launch
 
 **Highlights:**
 - Full PTY emulation with 256-color support and configurable scrollback (`pty.scrollback_lines`, default 1000)
-- **Reader view (Shift+F4, `Ctrl+B o` in the Terminal)** - opens the content of the AI pane or the Terminal pane as a readable page in the browser: Claude Code sessions as rendered Markdown with collapsed tool calls, terminal scrollback as command/output blocks, a copy button on every block, adjustable text size and four themes
+- **Reader view (Shift+F4, `Ctrl+B o` in the Terminal)** - opens the content of the AI pane or the Terminal pane as a readable page in the browser: Claude Code sessions as rendered Markdown with collapsed tool calls, terminal scrollback as command/output blocks, a timestamp on every message and command, a selection dialog that exports everything or chosen turns/commands grouped by directory and git branch (with a time filter), a copy button on every block, and four themes plus text size that are remembered and also apply to the `o` preview of Markdown and source files
 - Search & Replace (MC Edit style) with regex support
 - **Clickable inner apps** - the mouse reaches Claude Code and lazygit (buttons, panels, "Jump to bottom")
 - **Character-level mouse selection** - click and drag to select text, auto-copies to clipboard
@@ -302,7 +302,7 @@ ai-workbench ollama-pi         # Pi via Ollama launch
 
 **Highlights:**
 - Volle PTY-Emulation mit 256-Farben und einstellbarem Scrollback (`pty.scrollback_lines`, Standard 1000)
-- **Leseansicht (Shift+F4, im Terminal `Ctrl+B o`)** - öffnet den Inhalt des KI-Panes oder des Terminal-Panes als lesbare Seite im Browser: Claude-Code-Sitzungen als gerendertes Markdown mit eingeklappten Werkzeugaufrufen, den Terminal-Verlauf als Blöcke aus Befehl und Ausgabe, eine Copy-Schaltfläche an jedem Block, einstellbare Schriftgröße und vier Themes
+- **Leseansicht (Shift+F4, im Terminal `Ctrl+B o`)** - öffnet den Inhalt des KI-Panes oder des Terminal-Panes als lesbare Seite im Browser: Claude-Code-Sitzungen als gerendertes Markdown mit eingeklappten Werkzeugaufrufen, den Terminal-Verlauf als Blöcke aus Befehl und Ausgabe, ein Zeitstempel an jeder Nachricht und jedem Befehl, ein Auswahldialog, der alles oder gezielt Wechsel/Befehle exportiert, gruppiert nach Verzeichnis und Git-Branch (mit Zeitfilter), eine Copy-Schaltfläche an jedem Block sowie vier Themes und Schriftgröße, die gespeichert werden und auch für die `o`-Vorschau von Markdown- und Quelltextdateien gelten
 - Suchen & Ersetzen (MC Edit Stil) mit Regex-Unterstützung
 - **Zeichenweise Mausauswahl** - Klicken und Ziehen zum Markieren, kopiert automatisch ins Clipboard
 - Tastatur-Auswahlmodus (Ctrl+S) mit intelligentem Filtering

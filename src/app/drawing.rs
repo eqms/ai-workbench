@@ -254,6 +254,16 @@ impl App {
             ui::backend_switch::render(frame, area, &mut self.backend_switch, self.backend);
         }
 
+        // Reader view export selection
+        if self.export_select.visible {
+            ui::export_select::render(
+                frame,
+                area,
+                &mut self.export_select,
+                &self.config.document.reader,
+            );
+        }
+
         // Render drag ghost on top of everything
         ui::drag_ghost::render(frame, &self.drag_state);
 

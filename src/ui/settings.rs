@@ -1868,7 +1868,7 @@ fn render_document(frame: &mut Frame, area: Rect, state: &SettingsState) {
             state.input_cursor,
         ),
         format_setting(
-            "Reader View Font Size (e.g. 17px)",
+            "Browser Page Font Size (e.g. 17px)",
             &state.reader_font_size,
             state.selected_idx == 23,
             state.editing.as_ref() == Some(&SettingsField::ReaderFontSize),
@@ -1876,7 +1876,7 @@ fn render_document(frame: &mut Frame, area: Rect, state: &SettingsState) {
             state.input_cursor,
         ),
         format_setting(
-            "Reader View Theme (auto/light/dark/sepia)",
+            "Browser Page Theme (auto/light/dark/sepia)",
             &state.reader_theme,
             state.selected_idx == 24,
             state.editing.as_ref() == Some(&SettingsField::ReaderTheme),

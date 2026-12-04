@@ -173,15 +173,40 @@ browser — the same way `o` previews a file.
 - **Copy buttons:** every code block and every output block has one. On a
   command line the button copies the command without the prompt glyph; on an
   agent answer **Copy Markdown** copies the Markdown source.
-- **Amount:** a dialog asks how much to show. Enter shows everything; a number
-  limits the view to the last N lines (Terminal) or the last N turns (AI pane —
-  a turn is one of your messages plus everything the agent answered).
-- **Text size and theme:** the page starts with the values from Settings →
-  Document (**Reader View Font Size**, default `17px`, and **Reader View
-  Theme**: `auto`, `light`, `dark` or `sepia`; `auto` follows the system). In
-  `config.yaml` these are `document.reader.font_size` and
+- **What to export:** a selection dialog lists the content in groups.
+  **Export everything** is preselected, so a plain Enter exports the whole
+  pane. **Export selection** takes only what is ticked:
+  - AI pane: one entry per turn (one of your messages plus everything the
+    agent answered), with its time and the first line of your prompt. Turns
+    are grouped by working directory and git branch; a compaction of the
+    session starts a new group.
+  - Terminal pane: one entry per command, grouped by the shell's working
+    directory when the command was entered.
+  - Keys: ↑↓ move, Space ticks the row (a group ticks all its entries), `a` /
+    `n` all / none, ←→ fold a group, `t` cycles the time filter **All / Last
+    hour / Today**, Enter exports, Esc cancels. Everything is clickable; the
+    wheel moves the cursor.
+  - The time filter applies to both choices. Entries without a known time
+    pass only **All**.
+- **Timestamps:** every message (AI pane) and every command (Terminal pane)
+  shows when it was written or entered. The terminal buffer keeps no times of
+  its own: the pane notes them from the moment it starts, so commands from
+  before, or one that wraps over several lines, show none.
+- **Group headings:** when the content has more than one group, the page
+  repeats the group names as headings.
+- **Text size and theme:** the **Look** row of the selection dialog sets the
+  theme (`auto`, `light`, `dark`, `sepia`; `auto` follows the system) and the
+  text size — `v` cycles the theme, `+` / `-` change the size by one pixel
+  (10–32 px), and the options are clickable. The choice is saved right away
+  and applies to every browser page the workbench opens: the reader view and
+  the `o` preview of Markdown and source files. The same values are in
+  Settings → Document (**Browser Page Font Size**, default `17px`, and
+  **Browser Page Theme**), in `config.yaml` as `document.reader.font_size` and
   `document.reader.theme`. On the page, **A−** / **A+** and the theme list
-  change both for the open view without touching the setting.
+  change both for the open view only.
+- **`o` preview:** Markdown and source files opened with `o` use the same
+  page: theme, text size, margins, toolbar and copy buttons. Source code is
+  coloured to match each theme.
 - Your own messages are rendered as Markdown as well; their line breaks stay
   as typed.
 
@@ -789,17 +814,42 @@ formatierte Seite im Browser — so wie `o` eine Datei als Vorschau öffnet.
 - **Copy-Schaltflächen:** Jeder Codeblock und jeder Ausgabeblock hat eine. Bei
   einer Befehlszeile kopiert sie den Befehl ohne Prompt-Zeichen; bei einer
   Antwort des Agenten kopiert **Copy Markdown** den Markdown-Quelltext.
-- **Umfang:** Ein Dialog fragt, wie viel gezeigt werden soll. Enter zeigt
-  alles; eine Zahl begrenzt die Ansicht auf die letzten N Zeilen (Terminal)
-  oder die letzten N Wechsel (KI-Pane — ein Wechsel ist eine eigene Nachricht
-  samt allem, was der Agent darauf geantwortet hat).
-- **Schriftgröße und Theme:** Die Seite startet mit den Werten aus
-  Einstellungen → Document (**Reader View Font Size**, Standard `17px`, und
-  **Reader View Theme**: `auto`, `light`, `dark` oder `sepia`; `auto` folgt
-  dem System). In der `config.yaml` sind das `document.reader.font_size` und
-  `document.reader.theme`. Auf der Seite ändern **A−** / **A+** und die
-  Theme-Liste beides für die geöffnete Ansicht, ohne die Einstellung zu
-  verändern.
+- **Was exportiert wird:** Ein Auswahldialog listet den Inhalt in Gruppen.
+  **Export everything** ist vorausgewählt, ein einfaches Enter exportiert
+  also das ganze Pane. **Export selection** nimmt nur, was angehakt ist:
+  - KI-Pane: ein Eintrag je Wechsel (eine eigene Nachricht samt allem, was der
+    Agent darauf geantwortet hat), mit Uhrzeit und der ersten Zeile des
+    Prompts. Gruppiert wird nach Arbeitsverzeichnis und Git-Branch; eine
+    Komprimierung der Sitzung beginnt eine neue Gruppe.
+  - Terminal-Pane: ein Eintrag je Befehl, gruppiert nach dem
+    Arbeitsverzeichnis der Shell bei der Eingabe.
+  - Tasten: ↑↓ bewegen, Leertaste hakt die Zeile an (eine Gruppe hakt alle
+    ihre Einträge an), `a` / `n` alle / keine, ←→ klappt eine Gruppe ein und
+    aus, `t` wechselt den Zeitfilter **All / Last hour / Today**, Enter
+    exportiert, Esc bricht ab. Alles ist anklickbar; das Mausrad bewegt die
+    Markierung.
+  - Der Zeitfilter gilt für beide Varianten. Einträge ohne bekannte Uhrzeit
+    kommen nur bei **All** mit.
+- **Zeitstempel:** Jede Nachricht (KI-Pane) und jeder Befehl (Terminal-Pane)
+  zeigt, wann sie geschrieben bzw. eingegeben wurde. Der Terminalpuffer kennt
+  keine Zeiten: Das Pane notiert sie ab seinem Start, ältere Befehle und
+  solche, die über mehrere Zeilen umbrechen, haben keine.
+- **Gruppenüberschriften:** Hat der Inhalt mehr als eine Gruppe, wiederholt
+  die Seite die Gruppennamen als Überschriften.
+- **Schriftgröße und Theme:** Die Zeile **Look** im Auswahldialog stellt das
+  Theme (`auto`, `light`, `dark`, `sepia`; `auto` folgt dem System) und die
+  Schriftgröße ein — `v` wechselt das Theme, `+` / `-` ändern die Größe um
+  ein Pixel (10–32 px), die Optionen sind anklickbar. Die Wahl wird sofort
+  gespeichert und gilt für jede Browserseite der Workbench: die Leseansicht
+  und die `o`-Vorschau von Markdown- und Quelltextdateien. Dieselben Werte
+  stehen in Einstellungen → Document (**Browser Page Font Size**, Standard
+  `17px`, und **Browser Page Theme**), in der `config.yaml` als
+  `document.reader.font_size` und `document.reader.theme`. Auf der Seite
+  ändern **A−** / **A+** und die Theme-Liste beides nur für die geöffnete
+  Ansicht.
+- **`o`-Vorschau:** Mit `o` geöffnete Markdown- und Quelltextdateien nutzen
+  dieselbe Seite: Theme, Schriftgröße, Ränder, Werkzeugleiste und
+  Copy-Schaltflächen. Quelltext wird passend zum jeweiligen Theme eingefärbt.
 - Auch die eigenen Nachrichten werden als Markdown dargestellt; ihre
   Zeilenumbrüche bleiben wie getippt.
 

@@ -883,6 +883,40 @@ impl ReaderConfig {
         }
     }
 
+    /// Smallest and largest text size the size buttons step through (px).
+    pub const MIN_PX: u32 = 10;
+    pub const MAX_PX: u32 = 32;
+
+    /// The text size in whole pixels, if it is given in `px`.
+    pub fn font_px(&self) -> Option<u32> {
+        let size = self.css_font_size();
+        let number = size.strip_suffix("px")?;
+        number.parse::<f32>().ok().map(|n| n.round() as u32)
+    }
+
+    /// Make the text `delta` pixels larger or smaller, within
+    /// [`Self::MIN_PX`]..=[`Self::MAX_PX`]. A size in another unit starts from
+    /// the default.
+    pub fn step_font_size(&mut self, delta: i32) {
+        let current = self.font_px().unwrap_or(17) as i32;
+        let next = (current + delta).clamp(Self::MIN_PX as i32, Self::MAX_PX as i32);
+        self.font_size = format!("{}px", next);
+    }
+
+    /// Set a theme by name; unknown names are ignored.
+    pub fn set_theme(&mut self, name: &str) {
+        if Self::THEMES.contains(&name) {
+            self.theme = name.to_string();
+        }
+    }
+
+    /// The next theme in [`Self::THEMES`] order.
+    pub fn cycle_theme(&mut self) {
+        let current = self.theme_name();
+        let index = Self::THEMES.iter().position(|t| *t == current).unwrap_or(0);
+        self.theme = Self::THEMES[(index + 1) % Self::THEMES.len()].to_string();
+    }
+
     /// The configured theme if it is a known one, otherwise `auto`.
     pub fn theme_name(&self) -> &'static str {
         let wanted = self.theme.trim().to_ascii_lowercase();
@@ -1415,5 +1449,33 @@ mod tests {
         assert_eq!(c.prefix_key(), None);
         c.terminal_prefix = "ctrl+1".to_string();
         assert_eq!(c.prefix_key(), None);
+    }
+
+    #[test]
+    fn reader_size_steps_in_pixels_within_bounds() {
+        let mut r = ReaderConfig::default();
+        r.step_font_size(1);
+        assert_eq!(r.font_size, "18px");
+        r.font_size = "12pt".into();
+        r.step_font_size(-1);
+        assert_eq!(r.font_size, "16px", "another unit starts from the default");
+        r.font_size = "32px".into();
+        r.step_font_size(1);
+        assert_eq!(r.font_size, "32px");
+        r.font_size = "10px".into();
+        r.step_font_size(-1);
+        assert_eq!(r.font_size, "10px");
+    }
+
+    #[test]
+    fn reader_theme_cycles_and_rejects_unknown_names() {
+        let mut r = ReaderConfig::default();
+        r.cycle_theme();
+        assert_eq!(r.theme, "light");
+        r.set_theme("neon");
+        assert_eq!(r.theme, "light");
+        r.set_theme("sepia");
+        r.cycle_theme();
+        assert_eq!(r.theme, "auto");
     }
 }

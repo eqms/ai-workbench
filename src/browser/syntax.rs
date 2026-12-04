@@ -5,95 +5,73 @@
 
 use anyhow::Result;
 use std::path::Path;
-use syntect::{highlighting::ThemeSet, html::highlighted_html_for_string, parsing::SyntaxSet};
+use syntect::{highlighting::ThemeSet, parsing::SyntaxSet};
 
-use crate::browser::template::TemplateContext;
 use crate::config::DocumentConfig;
 
-/// Build syntax highlight HTML template dynamically from config.
-/// This is a dark-mode-only template (code viewer) that uses TemplateContext
-/// for consistent footer styling while keeping dark theme colors for the code viewer.
-fn build_syntax_template(doc: &DocumentConfig) -> String {
-    let ctx = TemplateContext::new(doc);
-    let code_font = &doc.fonts.code;
-    let code_size = &doc.sizes.code;
-    let code_line_height = &doc.sizes.code_line_height;
+/// CSS class prefix of the highlighted code, so syntect's class names cannot
+/// collide with the page's own (`.comment`, `.string`, …).
+const CLASS_PREFIX: &str = "sy-";
 
-    format!(
-        r#"<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{title}}</title>
-    <style>
-        :root {{
-            color-scheme: dark;
-        }}
-        body {{
-            font-family: {code_font};
-            margin: 0;
-            padding: 0;
-            background: #1e1e1e;
-            color: #d4d4d4;
-        }}
-        .header {{
-            background: #2d2d2d;
-            padding: 12px 20px;
-            border-bottom: 1px solid #404040;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        }}
-        .filename {{
-            color: #6db3f2;
-            font-weight: 600;
-        }}
-        .meta {{
-            color: #888;
-            font-size: 0.85em;
-        }}
-        .content {{
-            padding: 0;
-            overflow-x: auto;
-        }}
-        pre {{
-            margin: 0;
-            padding: 16px 20px;
-            line-height: {code_line_height};
-            font-size: {code_size};
-            overflow-x: auto;
-        }}
-        .footer {{
-            background: #2d2d2d;
-            padding: 8px 20px;
-            border-top: 1px solid #404040;
-            font-size: {footer_size};
-            color: {footer_color};
-            text-align: center;
-        }}
-    </style>
-</head>
-<body>
-<div class="header">
-    <span class="filename">{{filename}}</span>
-    <span class="meta">{{language}} • {{size}} • {{lines}} lines</span>
-</div>
-<div class="content">
-{{highlighted_code}}
-</div>
-<div class="footer">
-    {footer_text}
-</div>
-</body>
-</html>"#,
-        code_font = code_font,
-        code_size = code_size,
-        code_line_height = code_line_height,
-        footer_size = doc.sizes.footer,
-        footer_color = doc.colors.footer,
-        footer_text = ctx.footer_text(),
-    )
+/// syntect theme per page theme. `auto` uses the light one, and the dark one
+/// when the system is dark.
+const LIGHT_THEME: &str = "InspiredGitHub";
+const DARK_THEME: &str = "base16-ocean.dark";
+const SEPIA_THEME: &str = "Solarized (light)";
+
+/// Put every selector of a syntect stylesheet under `scopes`
+/// (`.sy-comment {` → `html[data-theme="dark"] .sy-comment {`), so one page
+/// can carry the colours of all themes and the theme switch picks them.
+fn scope_css(css: &str, scopes: &[&str]) -> String {
+    let mut out = String::with_capacity(css.len() * scopes.len());
+    for line in css.lines() {
+        match line.trim_end().strip_suffix('{') {
+            Some(selectors) if !line.trim_start().starts_with("/*") => {
+                let scoped: Vec<String> = selectors
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .flat_map(|sel| scopes.iter().map(move |scope| format!("{} {}", scope, sel)))
+                    .collect();
+                out.push_str(&scoped.join(", "));
+                out.push_str(" {\n");
+            }
+            _ => {
+                out.push_str(line);
+                out.push('\n');
+            }
+        }
+    }
+    out
+}
+
+/// Highlighting colours for all four page themes.
+fn themed_css(ts: &ThemeSet) -> Result<String> {
+    use syntect::html::{css_for_theme_with_class_style, ClassStyle};
+    let style = ClassStyle::SpacedPrefixed {
+        prefix: CLASS_PREFIX,
+    };
+    let css_of = |name: &str| -> Result<String> {
+        let theme = ts
+            .themes
+            .get(name)
+            .ok_or_else(|| anyhow::anyhow!("syntax theme {} missing", name))?;
+        Ok(css_for_theme_with_class_style(theme, style)?)
+    };
+    let light = css_of(LIGHT_THEME)?;
+    let dark = css_of(DARK_THEME)?;
+    let sepia = css_of(SEPIA_THEME)?;
+    let mut css = String::new();
+    css.push_str(&scope_css(
+        &light,
+        &["html[data-theme=\"light\"]", "html[data-theme=\"auto\"]"],
+    ));
+    css.push_str(&scope_css(&dark, &["html[data-theme=\"dark\"]"]));
+    css.push_str("@media (prefers-color-scheme: dark) {\n");
+    css.push_str(&scope_css(&dark, &["html[data-theme=\"auto\"]"]));
+    css.push_str("}\n");
+    css.push_str(&scope_css(&sepia, &["html[data-theme=\"sepia\"]"]));
+    Ok(css)
 }
 
 /// Check if file can be syntax-highlighted via syntect
@@ -119,13 +97,20 @@ pub fn text_to_html(
     // Get syntax for this file via central registry
     let syntax = crate::syntax_registry::find_syntax_for_path(path, &ss);
 
-    // Use base16-ocean.dark theme (dark mode friendly)
-    let theme = &ts.themes["base16-ocean.dark"];
+    // Classes instead of inline colours, so the page's theme switch recolours
+    // the code too.
+    let mut generator = syntect::html::ClassedHTMLGenerator::new_with_class_style(
+        syntax,
+        &ss,
+        syntect::html::ClassStyle::SpacedPrefixed {
+            prefix: CLASS_PREFIX,
+        },
+    );
+    for line in syntect::util::LinesWithEndings::from(&content) {
+        generator.parse_html_for_line_which_includes_newline(line)?;
+    }
+    let highlighted = generator.finalize();
 
-    // Generate highlighted HTML
-    let highlighted = highlighted_html_for_string(&content, &ss, syntax, theme)?;
-
-    // Get file metadata
     let filename = path
         .file_name()
         .and_then(|n| n.to_str())
@@ -134,18 +119,30 @@ pub fn text_to_html(
     let size = format_file_size(content.len());
     let lines = content.lines().count();
 
-    // Build final HTML from config-driven template. The file name comes from
-    // the browsed tree and the language label is derived from it — escape both.
-    let filename = crate::browser::html_escape(filename);
-    let language = crate::browser::html_escape(&language);
-    let template = build_syntax_template(doc);
-    let html = template
-        .replace("{title}", &filename)
-        .replace("{filename}", &filename)
-        .replace("{language}", &language)
-        .replace("{size}", &size)
-        .replace("{lines}", &lines.to_string())
-        .replace("{highlighted_code}", &highlighted);
+    let mut css = themed_css(&ts)?;
+    css.push_str(&format!(
+        "pre.{p}code {{ padding: 1em 1.2em; border-radius: 6px; line-height: {lh}; overflow-x: auto; }}\n",
+        p = CLASS_PREFIX,
+        lh = doc.sizes.code_line_height
+    ));
+    // The page frame escapes title and meta; the code is syntect's escaped
+    // output.
+    let body = format!(
+        "<pre class=\"{}code\">{}</pre>\n",
+        CLASS_PREFIX, highlighted
+    );
+    let meta = format!("{} · {} · {} lines", language, size, lines);
+    let html = crate::browser::pane_view::page_with(
+        doc,
+        filename,
+        &meta,
+        None,
+        &body,
+        &crate::browser::pane_view::PageExtras {
+            css: &css,
+            ..Default::default()
+        },
+    );
 
     // Create secure temp file (O_EXCL) and write content
     let mut tmp = crate::browser::pdf_export::default_preview_file(path, project_name)?;
@@ -240,5 +237,38 @@ mod tests {
         assert_eq!(format_file_size(1024), "1.0 KB");
         assert_eq!(format_file_size(1536), "1.5 KB");
         assert_eq!(format_file_size(1048576), "1.0 MB");
+    }
+
+    #[test]
+    fn scope_css_prefixes_every_selector() {
+        let css = "/*\n * theme\n */\n.sy-a, .sy-b .sy-c {\n color: #fff;\n}\n";
+        let scoped = scope_css(css, &["html[x]", "html[y]"]);
+        assert!(scoped
+            .contains("html[x] .sy-a, html[y] .sy-a, html[x] .sy-b .sy-c, html[y] .sy-b .sy-c {"));
+        assert!(scoped.contains(" color: #fff;"));
+        assert!(scoped.contains(" * theme"));
+    }
+
+    #[test]
+    fn preview_carries_colours_for_every_theme_and_the_configured_look() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("main.rs");
+        std::fs::write(&path, "fn main() { let x = 1; }\n").unwrap();
+        let mut doc = DocumentConfig::default();
+        doc.reader.theme = "sepia".into();
+        doc.reader.font_size = "19px".into();
+        let tmp = text_to_html(&path, &doc, "test").unwrap();
+        let html = std::fs::read_to_string(tmp.path()).unwrap();
+        assert!(html.contains("data-theme=\"sepia\" style=\"--reader-size: 19px\""));
+        for theme in ["light", "dark", "sepia", "auto"] {
+            assert!(
+                html.contains(&format!("html[data-theme=\"{}\"] .sy-", theme)),
+                "no colours for {}",
+                theme
+            );
+        }
+        assert!(html.contains("class=\"sy-"), "code is not classed");
+        assert!(!html.contains("style=\"color:"), "inline colours left");
+        assert!(html.contains("id=\"theme\""), "theme switch missing");
     }
 }

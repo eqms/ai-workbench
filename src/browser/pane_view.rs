@@ -34,22 +34,6 @@ use crate::config::DocumentConfig;
 /// everything; a single `cat` of a large file would otherwise dominate it).
 const MAX_TOOL_RESULT_CHARS: usize = 20_000;
 
-/// Parse the amount typed into the reader-view dialog.
-///
-/// Empty, `0` and `all` mean "everything" (`Some(None)`); a positive number
-/// limits the view (`Some(Some(n))`); anything else is rejected (`None`).
-pub fn parse_limit(input: &str) -> Option<Option<usize>> {
-    let trimmed = input.trim();
-    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("all") {
-        return Some(None);
-    }
-    match trimmed.parse::<usize>() {
-        Ok(0) => Some(None),
-        Ok(n) => Some(Some(n)),
-        Err(_) => None,
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Terminal pane
 // ---------------------------------------------------------------------------
@@ -61,19 +45,6 @@ pub struct CommandBlock {
     /// the first detected prompt.
     pub prompt: Option<String>,
     pub output: Vec<String>,
-}
-
-/// Keep only the last `limit` lines (all of them for `None`), without trailing
-/// blank lines.
-pub fn tail_lines(mut lines: Vec<String>, limit: Option<usize>) -> Vec<String> {
-    while lines.last().is_some_and(|l| l.trim().is_empty()) {
-        lines.pop();
-    }
-    if let Some(n) = limit {
-        let start = lines.len().saturating_sub(n);
-        lines.drain(..start);
-    }
-    lines
 }
 
 /// Split buffer lines into command blocks at detected shell prompts.
@@ -133,14 +104,14 @@ pub fn split_command_blocks(lines: &[String]) -> Vec<CommandBlock> {
 }
 
 /// A line that is nothing but a theme's prompt glyph.
-fn is_bare_glyph(line: &str) -> bool {
+pub(crate) fn is_bare_glyph(line: &str) -> bool {
     matches!(line.trim(), "❯" | "➜" | "→")
 }
 
 /// The command typed on a prompt line, for prompts that carry it on the same
 /// line behind a glyph (fish/zsh themes: `❯ cargo test`). `None` when the
 /// line is a bare prompt or the command cannot be told apart from the prompt.
-fn command_of(prompt_line: &str) -> Option<&str> {
+pub(crate) fn command_of(prompt_line: &str) -> Option<&str> {
     let trimmed = prompt_line.trim();
     let first = trimmed.chars().next()?;
     if !matches!(first, '❯' | '➜' | '→') {
@@ -150,18 +121,60 @@ fn command_of(prompt_line: &str) -> Option<&str> {
     (!rest.is_empty()).then_some(rest)
 }
 
-/// Render terminal lines as a reader page. `note` is shown as a banner above
-/// the content (used when this is the fallback for an agent pane).
-pub fn terminal_page(
-    lines: &[String],
-    doc: &DocumentConfig,
-    title: &str,
-    note: Option<&str>,
+/// What the pane noted when Enter was pressed: the cursor row (the prompt line
+/// with the command), the time, and the shell's working directory if it
+/// could be read.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CommandRecord {
+    pub line: String,
+    /// Unix seconds.
+    pub at: i64,
+    pub cwd: Option<PathBuf>,
+}
+
+/// Assign the recorded commands to the blocks; the result holds an index
+/// into `records` per block.
+///
+/// The record holds the cursor row as it was when Enter was pressed, so it
+/// can be longer than the prompt line the shell left in the buffer (fish's
+/// autosuggestion, for one). Matching runs from the newest block backwards
+/// and never reuses a record, so repeated commands (`ls`, `ls`) get their own
+/// times in order. A lone theme glyph carries nothing to tell commands apart
+/// and is never matched; neither is a block without a prompt.
+pub(crate) fn match_command_records(
+    blocks: &[CommandBlock],
+    records: &[CommandRecord],
+) -> Vec<Option<usize>> {
+    let mut matched = vec![None; blocks.len()];
+    let mut remaining = records.len();
+    for (index, block) in blocks.iter().enumerate().rev() {
+        let Some(prompt) = block.prompt.as_deref().map(str::trim) else {
+            continue;
+        };
+        if prompt.is_empty() || is_bare_glyph(prompt) {
+            continue;
+        }
+        if let Some(found) = records[..remaining]
+            .iter()
+            .rposition(|r| r.line.trim().starts_with(prompt))
+        {
+            matched[index] = Some(found);
+            remaining = found;
+        }
+    }
+    matched
+}
+
+/// HTML of terminal command blocks, each with its start time if known.
+pub(crate) fn terminal_body<'a>(
+    blocks: impl IntoIterator<Item = (&'a CommandBlock, Option<i64>)>,
 ) -> String {
-    let blocks = split_command_blocks(lines);
     let mut body = String::new();
-    for block in &blocks {
+    for (block, at) in blocks {
         body.push_str("<section class=\"block\">\n");
+        if let Some(at) = at {
+            body.push_str(&format!("<div class=\"stamp\">{}</div>\n", time_html(at)));
+        }
         if let Some(prompt) = &block.prompt {
             // `data-copy` on the <pre> overrides what its copy button takes:
             // the command alone, without the prompt glyph.
@@ -182,6 +195,29 @@ pub fn terminal_page(
         }
         body.push_str("</section>\n");
     }
+    body
+}
+
+/// Render terminal lines as a reader page, everything in it. `note` is shown
+/// as a banner above the content (used when this is the fallback for an
+/// agent pane). `records` are the commands the pane noted
+/// (`PseudoTerminal::command_records`); a block whose prompt line matches one
+/// shows its time.
+pub fn terminal_page(
+    lines: &[String],
+    records: &[CommandRecord],
+    doc: &DocumentConfig,
+    title: &str,
+    note: Option<&str>,
+) -> String {
+    let blocks = split_command_blocks(lines);
+    let matched = match_command_records(&blocks, records);
+    let mut body = terminal_body(
+        blocks
+            .iter()
+            .zip(&matched)
+            .map(|(b, m)| (b, m.map(|i| records[i].at))),
+    );
     if blocks.is_empty() {
         body.push_str("<p class=\"note\">The pane is empty.</p>\n");
     }
@@ -196,10 +232,12 @@ pub fn terminal_page(
 /// One readable element of an agent conversation.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Entry {
-    /// Something the user typed. Starts a new turn.
-    User(String),
-    /// Agent answer, Markdown source.
-    Assistant(String),
+    /// Something the user typed, with the time it was sent (Unix seconds,
+    /// `None` when the transcript line carries no readable timestamp).
+    /// Starts a new turn.
+    User(String, Option<i64>),
+    /// Agent answer, Markdown source, with the time it was written.
+    Assistant(String, Option<i64>),
     /// A tool call with its result, shown collapsed.
     Tool {
         name: String,
@@ -220,7 +258,54 @@ pub enum Entry {
 /// thinking blocks are skipped; lines that do not parse are ignored, since the
 /// format is not a documented interface.
 pub fn parse_transcript(reader: impl BufRead) -> Vec<Entry> {
+    parse_transcript_with_places(reader).entries
+}
+
+/// A parsed transcript: the entries, and for each entry where the session was
+/// working when it was written (see [`place_label`]).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Transcript {
+    pub entries: Vec<Entry>,
+    pub places: Vec<Option<String>>,
+}
+
+/// "Where" a transcript line was written: its working directory (home shown
+/// as `~`) and git branch, e.g. `~/gitbase/ai-workbench · main`.
+fn place_label(value: &serde_json::Value) -> Option<String> {
+    let cwd = value
+        .get("cwd")
+        .and_then(|c| c.as_str())
+        .filter(|c| !c.is_empty())?;
+    let mut label = shorten_home(Path::new(cwd));
+    if let Some(branch) = value
+        .get("gitBranch")
+        .and_then(|b| b.as_str())
+        .filter(|b| !b.is_empty() && *b != "HEAD")
+    {
+        label.push_str(" · ");
+        label.push_str(branch);
+    }
+    Some(label)
+}
+
+/// A path with the home directory written as `~`.
+pub(crate) fn shorten_home(path: &Path) -> String {
+    if let Some(home) = dirs::home_dir() {
+        if let Ok(rest) = path.strip_prefix(&home) {
+            return if rest.as_os_str().is_empty() {
+                "~".to_string()
+            } else {
+                format!("~/{}", rest.display())
+            };
+        }
+    }
+    path.display().to_string()
+}
+
+/// [`parse_transcript`], keeping where each entry was written.
+pub fn parse_transcript_with_places(reader: impl BufRead) -> Transcript {
     let mut entries: Vec<Entry> = Vec::new();
+    let mut places: Vec<Option<String>> = Vec::new();
     // tool_use id → index of its `Entry::Tool`, to attach the result later.
     let mut tools: HashMap<String, usize> = HashMap::new();
 
@@ -245,6 +330,11 @@ pub fn parse_transcript(reader: impl BufRead) -> Vec<Entry> {
         }
         let is_meta = value.get("isMeta").and_then(|v| v.as_bool()) == Some(true);
         let is_summary = value.get("isCompactSummary").and_then(|v| v.as_bool()) == Some(true);
+        let at = value
+            .get("timestamp")
+            .and_then(|t| t.as_str())
+            .and_then(parse_iso8601);
+        let place = place_label(&value);
         let Some(content) = value.get("message").and_then(|m| m.get("content")) else {
             continue;
         };
@@ -266,13 +356,13 @@ pub fn parse_transcript(reader: impl BufRead) -> Vec<Entry> {
                     let text = block.get("text").and_then(|t| t.as_str()).unwrap_or("");
                     if kind == "assistant" {
                         if !text.trim().is_empty() {
-                            entries.push(Entry::Assistant(text.to_string()));
+                            entries.push(Entry::Assistant(text.to_string(), at));
                         }
                     } else if is_summary {
                         entries.push(Entry::Summary(text.to_string()));
                     } else if !is_meta {
                         if let Some(clean) = clean_user_text(text) {
-                            entries.push(Entry::User(clean));
+                            entries.push(Entry::User(clean, at));
                         }
                     }
                 }
@@ -311,29 +401,9 @@ pub fn parse_transcript(reader: impl BufRead) -> Vec<Entry> {
                 _ => {}
             }
         }
+        places.resize(entries.len(), place);
     }
-    entries
-}
-
-/// Keep only the last `limit` turns. A turn starts at a user message and runs
-/// up to the next one; `None` keeps everything.
-pub fn tail_turns(entries: Vec<Entry>, limit: Option<usize>) -> Vec<Entry> {
-    // 0 would index one past the end below; treat it like "no limit", the
-    // same meaning it has in the dialog.
-    let Some(n) = limit.filter(|&n| n > 0) else {
-        return entries;
-    };
-    let starts: Vec<usize> = entries
-        .iter()
-        .enumerate()
-        .filter(|(_, e)| matches!(e, Entry::User(_)))
-        .map(|(i, _)| i)
-        .collect();
-    if starts.len() <= n {
-        return entries;
-    }
-    let from = starts[starts.len() - n];
-    entries.into_iter().skip(from).collect()
+    Transcript { entries, places }
 }
 
 /// Turn the raw text of a user message into what the user actually typed.
@@ -455,6 +525,144 @@ fn truncate_chars(text: &str, max: usize) -> String {
     }
 }
 
+/// Parse an RFC 3339 timestamp as Claude Code writes it
+/// (`2026-12-04T08:54:48.975Z`, also with a `±HH:MM` offset) into Unix
+/// seconds. Anything else yields `None` — the format is not a documented
+/// interface, and a missing time only hides the stamp.
+pub(crate) fn parse_iso8601(text: &str) -> Option<i64> {
+    let text = text.trim();
+    let num = |range: std::ops::Range<usize>| -> Option<i64> {
+        let part = text.get(range)?;
+        part.bytes()
+            .all(|b| b.is_ascii_digit())
+            .then(|| part.parse().ok())?
+    };
+    let bytes = text.as_bytes();
+    if bytes.len() < 19
+        || bytes[4] != b'-'
+        || bytes[7] != b'-'
+        || bytes[13] != b':'
+        || bytes[16] != b':'
+    {
+        return None;
+    }
+    if !matches!(bytes[10], b'T' | b't' | b' ') {
+        return None;
+    }
+    let (year, month, day) = (num(0..4)?, num(5..7)?, num(8..10)?);
+    let (hour, minute, second) = (num(11..13)?, num(14..16)?, num(17..19)?);
+    if !(1..=12).contains(&month)
+        || !(1..=31).contains(&day)
+        || hour > 23
+        || minute > 59
+        || second > 60
+    {
+        return None;
+    }
+    // Skip fractional seconds, then read the zone.
+    let mut rest = &text[19..];
+    if let Some(frac) = rest.strip_prefix('.') {
+        let digits = frac.bytes().take_while(|b| b.is_ascii_digit()).count();
+        rest = &frac[digits..];
+    }
+    let offset = match rest {
+        "Z" | "z" => 0,
+        zone if zone.len() == 6 && (zone.starts_with('+') || zone.starts_with('-')) => {
+            let z = zone.as_bytes();
+            if z[3] != b':' {
+                return None;
+            }
+            let h: i64 = zone.get(1..3)?.parse().ok()?;
+            let m: i64 = zone.get(4..6)?.parse().ok()?;
+            let total = h * 3600 + m * 60;
+            if z[0] == b'-' {
+                -total
+            } else {
+                total
+            }
+        }
+        _ => return None,
+    };
+    // Days since the epoch for a proleptic Gregorian date (Howard Hinnant's
+    // days_from_civil).
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (month + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    Some(days * 86_400 + hour * 3600 + minute * 60 + second - offset)
+}
+
+/// Unix seconds as local time, `dd.mm.yyyy HH:MM:SS` — the date form the
+/// rest of the exports use.
+pub(crate) fn format_local_time(secs: i64) -> String {
+    let time_t = secs as libc::time_t;
+    // SAFETY: `tm` is plain data; `localtime_r` only writes into it.
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    let ok = unsafe { !libc::localtime_r(&time_t, &mut tm).is_null() };
+    if !ok {
+        return String::new();
+    }
+    format!(
+        "{:02}.{:02}.{:04} {:02}:{:02}:{:02}",
+        tm.tm_mday,
+        tm.tm_mon + 1,
+        tm.tm_year + 1900,
+        tm.tm_hour,
+        tm.tm_min,
+        tm.tm_sec
+    )
+}
+
+/// A `<time>` element for Unix seconds: local time as text, UTC as the
+/// machine-readable value.
+pub(crate) fn time_html(secs: i64) -> String {
+    let local = format_local_time(secs);
+    if local.is_empty() {
+        return String::new();
+    }
+    format!(
+        "<time datetime=\"{}\">{}</time>",
+        format_utc_iso(secs),
+        html_escape(&local)
+    )
+}
+
+/// ` · <time>` behind a role label, or nothing without a time.
+fn stamp_html(at: Option<i64>) -> String {
+    match at.map(time_html) {
+        Some(t) if !t.is_empty() => format!(" <span class=\"stamp\">· {}</span>", t),
+        _ => String::new(),
+    }
+}
+
+/// Unix seconds as `YYYY-MM-DDTHH:MM:SSZ` (civil_from_days, the inverse of the
+/// computation in [`parse_iso8601`]).
+fn format_utc_iso(secs: i64) -> String {
+    let days = secs.div_euclid(86_400);
+    let rem = secs.rem_euclid(86_400);
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
+        year,
+        month,
+        day,
+        rem / 3600,
+        rem % 3600 / 60,
+        rem % 60
+    )
+}
+
 /// Render transcript entries as a reader page.
 pub fn transcript_page(
     entries: &[Entry],
@@ -462,28 +670,46 @@ pub fn transcript_page(
     title: &str,
     note: Option<&str>,
 ) -> String {
+    let mut body = transcript_body(entries);
+    if entries.is_empty() {
+        body.push_str("<p class=\"note\">The session has no messages yet.</p>\n");
+    }
+    let turns = entries
+        .iter()
+        .filter(|e| matches!(e, Entry::User(..)))
+        .count();
+    let tool_count = entries
+        .iter()
+        .filter(|e| matches!(e, Entry::Tool { .. }))
+        .count();
+    let meta = format!("{} turns · {} tool calls (collapsed)", turns, tool_count);
+    page(doc, title, &meta, note, &body)
+}
+
+/// HTML of transcript entries.
+pub(crate) fn transcript_body(entries: &[Entry]) -> String {
     let mut body = String::new();
-    let mut turns = 0;
     for entry in entries {
         match entry {
-            Entry::User(text) => {
-                turns += 1;
+            Entry::User(text, at) => {
                 body.push_str(&format!(
-                    "<section class=\"msg user\"><div class=\"role\">You\
+                    "<section class=\"msg user\"><div class=\"role\"><span>You{}</span>\
                      <button type=\"button\" class=\"copy-btn inline\" data-copy=\"{}\">Copy</button>\
                      </div>\n{}</section>\n",
+                    stamp_html(*at),
                     html_escape(text),
                     // Prompts are written with Markdown too; line breaks
                     // stay as typed.
                     markdown_fragment_keep_breaks(text)
                 ));
             }
-            Entry::Assistant(markdown) => {
+            Entry::Assistant(markdown, at) => {
                 // The button copies the Markdown source, not the rendering.
                 body.push_str(&format!(
-                    "<section class=\"msg agent\"><div class=\"role\">Agent\
+                    "<section class=\"msg agent\"><div class=\"role\"><span>Agent{}</span>\
                      <button type=\"button\" class=\"copy-btn inline\" data-copy=\"{}\">Copy Markdown</button>\
                      </div>\n{}</section>\n",
+                    stamp_html(*at),
                     html_escape(markdown),
                     markdown_fragment(markdown)
                 ));
@@ -522,15 +748,7 @@ pub fn transcript_page(
             }
         }
     }
-    if entries.is_empty() {
-        body.push_str("<p class=\"note\">The session has no messages yet.</p>\n");
-    }
-    let tool_count = entries
-        .iter()
-        .filter(|e| matches!(e, Entry::Tool { .. }))
-        .count();
-    let meta = format!("{} turns · {} tool calls (collapsed)", turns, tool_count);
-    page(doc, title, &meta, note, &body)
+    body
 }
 
 // ---------------------------------------------------------------------------
@@ -659,9 +877,9 @@ fn newest_transcript(dir: &Path) -> Option<(std::time::SystemTime, PathBuf)> {
 }
 
 /// Read and parse a transcript file.
-pub fn load_transcript(path: &Path) -> std::io::Result<Vec<Entry>> {
+pub fn load_transcript(path: &Path) -> std::io::Result<Transcript> {
     let file = std::fs::File::open(path)?;
-    Ok(parse_transcript(BufReader::new(file)))
+    Ok(parse_transcript_with_places(BufReader::new(file)))
 }
 
 // ---------------------------------------------------------------------------
@@ -789,7 +1007,11 @@ const SEPIA_VARS: &str = "--bg:#f6efdf; --fg:#3f3323; --muted:#7c6d58; --code-bg
 /// relative to `--reader-size`, so the whole page follows one setting (the
 /// document sizes are absolute print sizes).
 const READER_CSS: &str = r#"
-        body { max-width: 980px; font-size: var(--reader-size); background: var(--bg); color: var(--fg); }
+        /* Side margins half of what `max-width: 980px` + `padding: 2rem` left at
+           every window width: (window - 980px) / 4 + 1rem on each side. */
+        body { max-width: none; margin: 0;
+               padding: 2rem calc(max(0px, (100vw - 980px) / 4) + 1rem);
+               font-size: var(--reader-size); background: var(--bg); color: var(--fg); }
         h1 { font-size: 1.6em; } h2 { font-size: 1.35em; } h3 { font-size: 1.15em; } h4 { font-size: 1em; }
         h1, h2 { border-bottom-color: var(--border); }
         code, pre { background-color: var(--code-bg); color: var(--code-fg); }
@@ -834,13 +1056,50 @@ const READER_CSS: &str = r#"
         details.tool summary { cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .tool-name { font-weight: bold; }
         .tool-hint { color: var(--muted); font-family: monospace; }
+        h2.group { font-size: 1.05em; color: var(--muted); margin-top: 2em; }
+        .stamp { color: var(--muted); font-weight: normal; letter-spacing: 0; text-transform: none; }
+        .block > .stamp { font-size: 0.75em; margin-bottom: 0.2em; }
         .label { font-size: 0.75em; font-weight: bold; color: var(--muted); margin-top: 0.6em; }
 "#;
 
 /// Assemble the page. `body` is finished HTML; the other texts are escaped
 /// here. Built by concatenation, not placeholder replacement, so pane content
 /// that happens to contain a placeholder cannot be expanded.
-fn page(doc: &DocumentConfig, title: &str, meta: &str, note: Option<&str>, body: &str) -> String {
+pub(crate) fn page(
+    doc: &DocumentConfig,
+    title: &str,
+    meta: &str,
+    note: Option<&str>,
+    body: &str,
+) -> String {
+    page_with(doc, title, meta, note, body, &PageExtras::default())
+}
+
+/// What a page needs beyond the reader frame.
+#[derive(Debug, Default)]
+pub(crate) struct PageExtras<'a> {
+    /// CSS added after the reader styles (trusted, built by the caller).
+    pub css: &'a str,
+    /// Let `<img>` load local files, data URLs and web images — file
+    /// previews show the pictures a Markdown file references. Pane content
+    /// never gets this.
+    pub images: bool,
+    /// Leave out the page heading (the title stays in the tab), for content
+    /// that has its own.
+    pub no_heading: bool,
+}
+
+/// [`page`] with extra CSS and, for file previews, images. This is the one
+/// frame for every browser page the workbench opens (reader view and `o`), so
+/// theme, text size, margins and toolbar look the same everywhere.
+pub(crate) fn page_with(
+    doc: &DocumentConfig,
+    title: &str,
+    meta: &str,
+    note: Option<&str>,
+    body: &str,
+    extras: &PageExtras,
+) -> String {
     let ctx = TemplateContext::new(doc);
     let nonce = script_nonce();
     let title = html_escape(title);
@@ -853,10 +1112,15 @@ fn page(doc: &DocumentConfig, title: &str, meta: &str, note: Option<&str>, body:
         "<!DOCTYPE html>\n<html lang=\"en\" data-theme=\"{}\" style=\"--reader-size: {}\">\n<head>\n<meta charset=\"UTF-8\">\n",
         theme, font_size
     ));
+    let img_src = if extras.images {
+        " img-src file: data: https: http:;"
+    } else {
+        ""
+    };
     html.push_str(&format!(
-        "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; \
+        "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none';{} \
          style-src 'unsafe-inline'; script-src 'nonce-{}'\">\n",
-        nonce
+        img_src, nonce
     ));
     html.push_str("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n");
     html.push_str(&format!("<title>{}</title>\n<style>\n", title));
@@ -889,8 +1153,11 @@ fn page(doc: &DocumentConfig, title: &str, meta: &str, note: Option<&str>, body:
         SEPIA_VARS
     ));
     html.push_str(READER_CSS);
+    html.push_str(extras.css);
     html.push_str("</style>\n</head>\n<body>\n<div class=\"page-head\">\n");
-    html.push_str(&format!("<h1>{}</h1>\n", title));
+    if !extras.no_heading {
+        html.push_str(&format!("<h1>{}</h1>\n", title));
+    }
     html.push_str(&format!(
         "<div class=\"meta\">{} · {}</div>\n",
         html_escape(meta),
@@ -963,23 +1230,6 @@ mod tests {
     }
 
     #[test]
-    fn limit_accepts_all_and_numbers() {
-        assert_eq!(parse_limit(""), Some(None));
-        assert_eq!(parse_limit("  all "), Some(None));
-        assert_eq!(parse_limit("0"), Some(None));
-        assert_eq!(parse_limit("200"), Some(Some(200)));
-        assert_eq!(parse_limit("-3"), None);
-        assert_eq!(parse_limit("abc"), None);
-    }
-
-    #[test]
-    fn tail_lines_drops_trailing_blanks_before_counting() {
-        let all = lines(&["a", "b", "c", "", "  "]);
-        assert_eq!(tail_lines(all.clone(), Some(2)), lines(&["b", "c"]));
-        assert_eq!(tail_lines(all, None), lines(&["a", "b", "c"]));
-    }
-
-    #[test]
     fn blocks_split_at_fish_prompts() {
         let blocks = split_command_blocks(&lines(&[
             "banner",
@@ -1008,6 +1258,7 @@ mod tests {
     fn terminal_page_escapes_output_and_offers_the_bare_command() {
         let html = terminal_page(
             &lines(&["❯ echo \"<b>\"", "<script>alert(1)</script>"]),
+            &[],
             &DocumentConfig::default(),
             "Terminal",
             None,
@@ -1040,7 +1291,7 @@ mod tests {
         );
         let entries = parse(jsonl);
         assert_eq!(entries.len(), 3);
-        assert_eq!(entries[0], Entry::User("Fix the bug".to_string()));
+        assert_eq!(entries[0], Entry::User("Fix the bug".to_string(), None));
         assert_eq!(
             entries[1],
             Entry::Tool {
@@ -1051,7 +1302,7 @@ mod tests {
                 is_error: false,
             }
         );
-        assert!(matches!(&entries[2], Entry::Assistant(t) if t.starts_with("Done.")));
+        assert!(matches!(&entries[2], Entry::Assistant(t, _) if t.starts_with("Done.")));
     }
 
     #[test]
@@ -1062,7 +1313,10 @@ mod tests {
             r#"{"type":"user","message":{"content":"<local-command-stdout>x</local-command-stdout>"}}"#,
             "\n",
         ));
-        assert_eq!(entries, vec![Entry::User("/afterwork now".to_string())]);
+        assert_eq!(
+            entries,
+            vec![Entry::User("/afterwork now".to_string(), None)]
+        );
     }
 
     #[test]
@@ -1077,7 +1331,7 @@ mod tests {
         jsonl.extend_from_slice(b"{\"type\": \"user\", \"message\": {\"content\": \"two\"}}\n");
         let entries = parse_transcript(jsonl.as_slice());
         assert_eq!(entries.len(), 2);
-        assert_eq!(entries[1], Entry::User("two".to_string()));
+        assert_eq!(entries[1], Entry::User("two".to_string(), None));
     }
 
     #[test]
@@ -1093,28 +1347,13 @@ mod tests {
     }
 
     #[test]
-    fn tail_turns_keeps_whole_turns() {
-        let entries = vec![
-            Entry::User("one".into()),
-            Entry::Assistant("a1".into()),
-            Entry::User("two".into()),
-            Entry::Assistant("a2".into()),
-            Entry::User("three".into()),
-            Entry::Assistant("a3".into()),
-        ];
-        let last_two = tail_turns(entries.clone(), Some(2));
-        assert_eq!(last_two.len(), 4);
-        assert_eq!(last_two[0], Entry::User("two".into()));
-        assert_eq!(tail_turns(entries.clone(), Some(9)).len(), 6);
-        assert_eq!(tail_turns(entries.clone(), Some(0)).len(), 6);
-        assert_eq!(tail_turns(entries, None).len(), 6);
-    }
-
-    #[test]
     fn transcript_page_renders_markdown_collapses_tools_and_neutralizes_html() {
         let entries = vec![
-            Entry::User("<img src=x onerror=alert(1)>".into()),
-            Entry::Assistant("# Title\n\n<script>alert(2)</script>\n\n```sh\nls\n```".into()),
+            Entry::User("<img src=x onerror=alert(1)>".into(), None),
+            Entry::Assistant(
+                "# Title\n\n<script>alert(2)</script>\n\n```sh\nls\n```".into(),
+                None,
+            ),
             Entry::Tool {
                 name: "Bash".into(),
                 hint: "ls".into(),
@@ -1144,6 +1383,7 @@ mod tests {
     fn user_messages_are_rendered_as_markdown_with_their_line_breaks() {
         let entries = vec![Entry::User(
             "**Kontext:**\nzweite Zeile\n\n1. eins\n2. zwei".into(),
+            None,
         )];
         let html = transcript_page(&entries, &DocumentConfig::default(), "Agent", None);
         assert!(html.contains("<strong>Kontext:</strong><br />\nzweite Zeile"));
@@ -1153,17 +1393,17 @@ mod tests {
     #[test]
     fn page_takes_size_and_theme_from_the_config_but_only_valid_values() {
         let mut doc = DocumentConfig::default();
-        let html = terminal_page(&[], &doc, "T", None);
+        let html = terminal_page(&[], &[], &doc, "T", None);
         assert!(html.contains("data-theme=\"auto\" style=\"--reader-size: 17px\""));
 
         doc.reader.font_size = "20px".into();
         doc.reader.theme = "Sepia".into();
-        let html = terminal_page(&[], &doc, "T", None);
+        let html = terminal_page(&[], &[], &doc, "T", None);
         assert!(html.contains("data-theme=\"sepia\" style=\"--reader-size: 20px\""));
 
         doc.reader.font_size = "1px\"><script>".into();
         doc.reader.theme = "x\" onload=\"".into();
-        let html = terminal_page(&[], &doc, "T", None);
+        let html = terminal_page(&[], &[], &doc, "T", None);
         assert!(html.contains("data-theme=\"auto\" style=\"--reader-size: 17px\""));
         assert_eq!(html.matches("<script").count(), 1);
     }
@@ -1239,5 +1479,83 @@ mod tests {
             find_claude_transcript(home.path(), Some(7), cwd),
             Some(TranscriptMatch::NotStarted)
         );
+    }
+
+    #[test]
+    fn iso8601_parses_to_unix_seconds() {
+        assert_eq!(parse_iso8601("1970-01-01T00:00:00Z"), Some(0));
+        assert_eq!(
+            parse_iso8601("2026-12-04T08:54:48.975Z"),
+            Some(1_796_374_488)
+        );
+        assert_eq!(
+            parse_iso8601("2026-12-04T10:54:48+02:00"),
+            Some(1_796_374_488)
+        );
+        assert_eq!(parse_iso8601("2024-02-29T12:00:00Z"), Some(1_709_208_000));
+        assert_eq!(parse_iso8601("garbage"), None);
+        assert_eq!(parse_iso8601("2026-13-04T08:54:48Z"), None);
+        assert_eq!(parse_iso8601("2026-12-04T08:54:48"), None);
+    }
+
+    #[test]
+    fn utc_iso_is_the_inverse_of_the_parser() {
+        for secs in [0, 951_782_400, 1_709_208_000, 1_796_374_488] {
+            assert_eq!(parse_iso8601(&format_utc_iso(secs)), Some(secs));
+        }
+        assert_eq!(format_utc_iso(1_796_374_488), "2026-12-04T08:54:48Z");
+    }
+
+    #[test]
+    fn transcript_timestamps_reach_the_page() {
+        let jsonl = concat!(
+            r#"{"type":"user","timestamp":"2026-12-04T08:54:48.975Z","message":{"content":"hello"}}"#,
+            "\n",
+            r#"{"type":"assistant","message":{"content":[{"type":"text","text":"hi"}]}}"#,
+            "\n"
+        );
+        let entries = parse_transcript(jsonl.as_bytes());
+        assert_eq!(
+            entries,
+            vec![
+                Entry::User("hello".into(), Some(1_796_374_488)),
+                Entry::Assistant("hi".into(), None),
+            ]
+        );
+        let html = transcript_page(&entries, &DocumentConfig::default(), "Agent", None);
+        assert!(html.contains("<time datetime=\"2026-12-04T08:54:48Z\">"));
+        // Exactly one stamp: the answer had no time.
+        assert_eq!(html.matches("<time ").count(), 1);
+    }
+
+    #[test]
+    fn command_records_match_blocks_newest_first_and_skip_bare_glyphs() {
+        let blocks =
+            split_command_blocks(&lines(&["❯ ls", "a", "❯ ls", "b", "❯ car", "built", "❯"]));
+        let record = |line: &str, at| CommandRecord {
+            line: line.to_string(),
+            at,
+            cwd: None,
+        };
+        let times = vec![
+            record("❯ ls", 100),
+            record("❯ ls", 200),
+            // Recorded with fish's autosuggestion still on the line.
+            record("❯ cargo build", 300),
+        ];
+        let matched = match_command_records(&blocks, &times);
+        assert_eq!(matched, vec![Some(0), Some(1), Some(2)]);
+        // A bare glyph never takes a time, even when it would prefix-match.
+        let bare = vec![CommandBlock {
+            prompt: Some("❯".into()),
+            output: vec!["x".into()],
+        }];
+        assert_eq!(match_command_records(&bare, &times), vec![None]);
+    }
+
+    #[test]
+    fn reader_side_margins_follow_the_window_width() {
+        let html = terminal_page(&[], &[], &DocumentConfig::default(), "T", None);
+        assert!(html.contains("padding: 2rem calc(max(0px, (100vw - 980px) / 4) + 1rem)"));
     }
 }

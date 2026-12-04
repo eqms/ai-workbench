@@ -203,6 +203,50 @@ pub struct PseudoTerminal {
     child_pid: Option<u32>,
     /// Working directory the process was started in, see `launch_cwd()`.
     launch_cwd: std::path::PathBuf,
+    /// Every Enter sent to the pane, see `command_records()`.
+    command_records: Vec<crate::browser::pane_view::CommandRecord>,
+}
+
+/// Command start times kept per pane; older ones fall off.
+const MAX_COMMAND_RECORDS: usize = 2000;
+
+/// Current working directory of a process (the shell in the pane).
+#[cfg(target_os = "linux")]
+fn process_cwd(pid: u32) -> Option<std::path::PathBuf> {
+    std::fs::read_link(format!("/proc/{}/cwd", pid)).ok()
+}
+
+/// Current working directory of a process (the shell in the pane).
+#[cfg(target_os = "macos")]
+fn process_cwd(pid: u32) -> Option<std::path::PathBuf> {
+    use std::os::unix::ffi::OsStrExt;
+    let mut info: libc::proc_vnodepathinfo = unsafe { std::mem::zeroed() };
+    let size = std::mem::size_of::<libc::proc_vnodepathinfo>() as libc::c_int;
+    // SAFETY: the buffer is a zeroed `proc_vnodepathinfo` of exactly `size`
+    // bytes; the call writes at most that much.
+    let written = unsafe {
+        libc::proc_pidinfo(
+            pid as libc::c_int,
+            libc::PROC_PIDVNODEPATHINFO,
+            0,
+            (&mut info as *mut libc::proc_vnodepathinfo).cast(),
+            size,
+        )
+    };
+    if written != size {
+        return None;
+    }
+    // `vip_path` is a NUL-terminated C string split into 32 × 32 chars.
+    let raw = &info.pvi_cdir.vip_path;
+    // SAFETY: a `[[c_char; 32]; 32]` is 1024 contiguous bytes.
+    let bytes: &[u8] = unsafe { std::slice::from_raw_parts(raw.as_ptr().cast::<u8>(), 32 * 32) };
+    let len = bytes.iter().position(|&b| b == 0)?;
+    (len > 0).then(|| std::path::PathBuf::from(std::ffi::OsStr::from_bytes(&bytes[..len])))
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn process_cwd(_pid: u32) -> Option<std::path::PathBuf> {
+    None
 }
 
 /// Source for `PseudoTerminal::instance_id`.
@@ -339,6 +383,7 @@ impl PseudoTerminal {
             instance_id: NEXT_INSTANCE_ID.fetch_add(1, Ordering::Relaxed),
             child_pid,
             launch_cwd: cwd.to_path_buf(),
+            command_records: Vec::new(),
         })
     }
 
@@ -402,6 +447,31 @@ impl PseudoTerminal {
             let screen = parser.screen_mut();
             if screen.scrollback() > 0 {
                 screen.set_scrollback(0);
+            }
+            // Enter starts a command: remember the line it was typed on and
+            // when, for the reader view's timestamps. The vt100 buffer keeps
+            // no times of its own.
+            if input.ends_with(b"\r") && !screen.alternate_screen() {
+                let (row, _) = screen.cursor_position();
+                let (_, cols) = screen.size();
+                let line = Self::read_screen_row(screen, row as usize, cols);
+                if !line.trim().is_empty() {
+                    let now = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_secs() as i64)
+                        .unwrap_or_default();
+                    if self.command_records.len() >= MAX_COMMAND_RECORDS {
+                        self.command_records.remove(0);
+                    }
+                    self.command_records
+                        .push(crate::browser::pane_view::CommandRecord {
+                            line,
+                            at: now,
+                            // Read before the shell acts on the command, so a
+                            // `cd` is still in the directory it was typed in.
+                            cwd: self.child_pid.and_then(process_cwd),
+                        });
+                }
             }
         }
         let mut writer = lock_or_recover(&self.writer);
@@ -593,6 +663,12 @@ impl PseudoTerminal {
     /// Extract the entire buffer (scrollback history + visible screen) as
     /// trimmed lines, oldest first. Unlike `extract_last_n_lines`, this reaches
     /// beyond the visible pane height into the full scrollback buffer.
+    /// Cursor row, Unix time and shell directory of every Enter sent to the
+    /// pane, oldest first.
+    pub fn command_records(&self) -> &[crate::browser::pane_view::CommandRecord] {
+        &self.command_records
+    }
+
     pub fn extract_all_lines(&self) -> Vec<String> {
         let mut parser = lock_or_recover(&self.parser);
         Self::collect_buffer_lines(parser.screen_mut())
@@ -850,6 +926,17 @@ mod tests {
         }
         assert!(lines.iter().any(|l| l == "1"), "first line was dropped");
         assert!(lines.iter().any(|l| l == "2500"));
+    }
+
+    #[test]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn process_cwd_reads_the_working_directory_of_a_process() {
+        let own = std::env::current_dir().unwrap().canonicalize().unwrap();
+        let read = process_cwd(std::process::id())
+            .unwrap()
+            .canonicalize()
+            .unwrap();
+        assert_eq!(read, own);
     }
 
     #[test]
