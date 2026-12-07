@@ -260,8 +260,9 @@ impl ExportSource {
     ///
     /// * Terminal — the lines as they stood in the pane, prompt included.
     /// * Transcript — prompts quoted with `> `, answers as Markdown source,
-    ///   tool calls as one line each. With `code_only` only the fenced code
-    ///   blocks of the agent's answers, separated by a blank line.
+    ///   tool calls as one line each. With `code_only` only the code: the
+    ///   fenced blocks of the agent's answers and the code its tool calls
+    ///   carry (see [`tool_code`]), in order, separated by a blank line.
     ///
     /// Trailing blank lines are dropped; the result may be empty.
     pub fn text(&self, include: &[bool], code_only: bool) -> String {
@@ -285,8 +286,10 @@ impl ExportSource {
                 for i in chosen {
                     for entry in &entries[ranges[i].clone()] {
                         if code_only {
-                            if let Entry::Assistant(text, _) = entry {
-                                parts.extend(code_blocks(text));
+                            match entry {
+                                Entry::Assistant(text, _) => parts.extend(code_blocks(text)),
+                                Entry::Tool { input, .. } => parts.extend(tool_code(input)),
+                                _ => {}
                             }
                             continue;
                         }
@@ -316,6 +319,29 @@ impl ExportSource {
             .join("\n\n");
         text.trim_end().to_string()
     }
+}
+
+/// The code a tool call carries, from its pretty-printed JSON input: the
+/// shell command (`command`), script (`code`), written file (`content`),
+/// replacement (`new_string`, also inside `edits`) or notebook cell
+/// (`new_source`). Most of the code an agent shows in its pane is here, not
+/// in fenced blocks of its answers. Prompts, paths and patterns are skipped.
+pub fn tool_code(input: &str) -> Vec<String> {
+    const FIELDS: [&str; 5] = ["command", "code", "content", "new_string", "new_source"];
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(input) else {
+        return Vec::new();
+    };
+    let field = |v: &serde_json::Value, name: &str| -> Option<String> {
+        v.get(name)
+            .and_then(|s| s.as_str())
+            .map(|s| s.trim_end().to_string())
+            .filter(|s| !s.trim().is_empty())
+    };
+    let mut out: Vec<String> = FIELDS.iter().filter_map(|f| field(&value, f)).collect();
+    if let Some(edits) = value.get("edits").and_then(|e| e.as_array()) {
+        out.extend(edits.iter().filter_map(|e| field(e, "new_string")));
+    }
+    out
 }
 
 /// The contents of the fenced code blocks (```` ``` ```` or `~~~`) in
@@ -592,10 +618,72 @@ mod tests {
     }
 
     #[test]
-    fn code_only_text_is_just_the_fenced_blocks() {
+    fn code_only_text_is_the_fenced_blocks_and_the_tool_code() {
         let source = turns();
         assert_eq!(source.text(&[true, true], true), "fn a() {}\n\nb");
         assert_eq!(source.text(&[false, true], true), "");
+    }
+
+    #[test]
+    fn tool_code_takes_commands_scripts_and_written_code() {
+        let pretty = |v: serde_json::Value| serde_json::to_string_pretty(&v).unwrap();
+        assert_eq!(
+            tool_code(&pretty(
+                serde_json::json!({"command": "cargo test -q", "description": "Run"})
+            )),
+            vec!["cargo test -q"]
+        );
+        assert_eq!(
+            tool_code(&pretty(
+                serde_json::json!({"file_path": "/a.rs", "content": "fn a() {}\n"})
+            )),
+            vec!["fn a() {}"]
+        );
+        assert_eq!(
+            tool_code(&pretty(
+                serde_json::json!({"file_path": "/a.rs", "old_string": "x", "new_string": "y ü"})
+            )),
+            vec!["y ü"]
+        );
+        assert_eq!(
+            tool_code(&pretty(
+                serde_json::json!({"edits": [{"new_string": "1"}, {"new_string": "2"}]})
+            )),
+            vec!["1", "2"]
+        );
+        assert_eq!(
+            tool_code(&pretty(
+                serde_json::json!({"language": "shell", "code": "ls"})
+            )),
+            vec!["ls"]
+        );
+        // A prompt or a path is not code.
+        assert!(tool_code(&pretty(
+            serde_json::json!({"prompt": "review", "file_path": "/a"})
+        ))
+        .is_empty());
+        assert!(tool_code("not json").is_empty());
+    }
+
+    #[test]
+    fn code_only_finds_code_in_tool_calls_when_answers_have_no_fences() {
+        let transcript = Transcript {
+            entries: vec![
+                Entry::User("run the tests".into(), None),
+                Entry::Assistant("Running them now.".into(), None),
+                Entry::Tool {
+                    name: "Bash".into(),
+                    hint: "cargo test".into(),
+                    input: "{\n  \"command\": \"cargo test -q\"\n}".into(),
+                    result: Some("ok".into()),
+                    is_error: false,
+                },
+                Entry::Assistant("All green.".into(), None),
+            ],
+            places: vec![None; 4],
+        };
+        let source = ExportSource::transcript(transcript, "Agent session", "agent", None);
+        assert_eq!(source.text(&[true], true), "cargo test -q");
     }
 
     #[test]

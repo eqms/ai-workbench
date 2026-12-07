@@ -1,5 +1,18 @@
 # Release Notes
 
+## Version 1.25.1 (07.12.2026)
+
+"Code blocks only" in the AI pane's Copy dialog now finds the code you see in the pane.
+
+### Fixed
+
+- **[FIX] Copy dialog of the AI pane reported "no code blocks" in sessions
+  full of code.** The filter only looked for fenced blocks in the agent's
+  answers, but most of the code an agent shows lives in its tool calls. It now
+  also copies their code — shell commands, scripts, written files and edit
+  replacements — in session order. When there is still no code, the footer
+  says that `c` switches to copying the text.
+
 ## Version 1.25.0 (07.12.2026)
 
 A Copy button in the AI pane, the Terminal and the preview puts what you see on the clipboard as plain text, in a few clicks.

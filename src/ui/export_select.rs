@@ -19,7 +19,8 @@
 //! The same dialog serves the Copy button of the Terminal and AI panes
 //! ([`SelectMode::Copy`], Ctrl+F4): it is opened on its own path, puts plain
 //! text on the clipboard instead of opening a page, has no look row and, for
-//! an agent transcript, offers "Code blocks only" (`c`), on by default.
+//! an agent transcript, offers "Code blocks only" (`c`), on by default: the
+//! fenced blocks of the answers plus the code of the tool calls.
 
 use ratatui::{
     layout::{Constraint, Layout, Margin, Rect},
@@ -604,7 +605,7 @@ pub fn render(frame: &mut Frame, area: Rect, state: &mut ExportSelectState, read
                         format!("{:<22}", "Code blocks only"),
                         if state.code_only { accent } else { normal },
                     ),
-                    Span::styled("c · only the ``` blocks of the agent's answers", dim),
+                    Span::styled("c · ``` blocks, commands and code the agent wrote", dim),
                 ]
             }
             Row::Group(g) => {

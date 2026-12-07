@@ -152,7 +152,7 @@ impl App {
         let empty = if !included.contains(&true) {
             "Copy: nothing selected"
         } else if code_only {
-            "Copy: no code blocks in the selection"
+            "Copy: no code in the selection — c copies the text"
         } else {
             "Copy: the selection is empty"
         };
