@@ -1,5 +1,17 @@
 # Release Notes
 
+## Version 1.25.3 (07.12.2026)
+
+The Copy button no longer covers the end of a preview title with wide characters.
+
+### Fixed
+
+- **[FIX] Copy button over a wide preview title.** The button's room was
+  measured in characters, but a CJK character or an emoji takes two terminal
+  cells, so with such a file name the button could cover the end of the
+  title. The title is now measured in cells, the way the border draws it; when
+  both do not fit, the button gives way as before.
+
 ## Version 1.25.2 (07.12.2026)
 
 "Code blocks only" leaves out tool calls that failed or never ran.

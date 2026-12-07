@@ -19,7 +19,7 @@ dependencies = [
 
 [[package]]
 name = "ai-workbench"
-version = "1.25.2"
+version = "1.25.3"
 dependencies = [
  "anyhow",
  "arboard",

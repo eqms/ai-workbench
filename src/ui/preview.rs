@@ -905,7 +905,8 @@ pub fn render(
         return None;
     }
     // Same title text as the border: " {title} ".
-    let title_width = crate::ui::copy_button::title_width(&build_title(state, autosave)) + 2;
+    let title_width =
+        crate::ui::copy_button::title_width(&build_title(state, autosave)).saturating_add(2);
     let rect = crate::ui::copy_button::rect(area, title_width)?;
     crate::ui::copy_button::render(f, rect, is_focused);
     Some(rect)
