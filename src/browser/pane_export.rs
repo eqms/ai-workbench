@@ -263,6 +263,7 @@ impl ExportSource {
     ///   tool calls as one line each. With `code_only` only the code: the
     ///   fenced blocks of the agent's answers and the code its tool calls
     ///   carry (see [`tool_code`]), in order, separated by a blank line.
+    ///   Failed, rejected and interrupted tool calls are left out.
     ///
     /// Trailing blank lines are dropped; the result may be empty.
     pub fn text(&self, include: &[bool], code_only: bool) -> String {
@@ -288,7 +289,15 @@ impl ExportSource {
                         if code_only {
                             match entry {
                                 Entry::Assistant(text, _) => parts.extend(code_blocks(text)),
-                                Entry::Tool { input, .. } => parts.extend(tool_code(input)),
+                                // A failed, rejected or interrupted call never
+                                // ran as written: its code is not worth copying.
+                                // A call without a result yet (still running)
+                                // is kept.
+                                Entry::Tool {
+                                    input,
+                                    is_error: false,
+                                    ..
+                                } => parts.extend(tool_code(input)),
                                 _ => {}
                             }
                             continue;
@@ -684,6 +693,35 @@ mod tests {
         };
         let source = ExportSource::transcript(transcript, "Agent session", "agent", None);
         assert_eq!(source.text(&[true], true), "cargo test -q");
+    }
+
+    #[test]
+    fn code_only_leaves_out_failed_tool_calls_but_keeps_running_ones() {
+        let tool = |command: &str, result: Option<&str>, is_error: bool| Entry::Tool {
+            name: "Bash".into(),
+            hint: command.into(),
+            input: format!("{{\"command\": \"{}\"}}", command),
+            result: result.map(String::from),
+            is_error,
+        };
+        let transcript = Transcript {
+            entries: vec![
+                Entry::User("go".into(), None),
+                tool("cargo tset", Some("error: no such command"), true),
+                tool(
+                    "rm -rf build",
+                    Some("The user doesn't want to proceed"),
+                    true,
+                ),
+                tool("cargo test", Some("ok"), false),
+                tool("cargo build", None, false),
+            ],
+            places: vec![None; 5],
+        };
+        let source = ExportSource::transcript(transcript, "Agent session", "agent", None);
+        assert_eq!(source.text(&[true], true), "cargo test\n\ncargo build");
+        // Without the code filter every call still shows up as one line.
+        assert!(source.text(&[true], false).contains("[Bash] cargo tset"));
     }
 
     #[test]

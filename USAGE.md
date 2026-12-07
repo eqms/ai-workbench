@@ -170,7 +170,8 @@ view (Shift+F4) is unchanged.
   chosen turns/commands, grouped, with the time filter. In the AI pane
   **Code blocks only** (`c`) is switched on: only code is copied — the fenced
   code blocks of the agent's answers and the code of its tool calls (shell
-  commands, scripts, written files, edit replacements), in order. Switched off, prompts come quoted with `> `,
+  commands, scripts, written files, edit replacements), in order; calls that
+  failed, were rejected or were interrupted are left out. Switched off, prompts come quoted with `> `,
   answers as Markdown source and tool calls as one line each. In the Terminal
   the command blocks are copied as they stood in the pane.
 - **Preview:** *Marked selection* (when a block is marked, then preselected),
@@ -870,7 +871,8 @@ eigener Weg: Die Leseansicht (Shift+F4) bleibt unverändert.
   **Code blocks only** (`c`) eingeschaltet: Kopiert wird nur Code — die
   Code-Blöcke aus den Antworten des Agenten und der Code seiner
   Werkzeugaufrufe (Shell-Befehle, Skripte, geschriebene Dateien, Ersetzungen
-  bei Edits), in der Reihenfolge der Sitzung. Ausgeschaltet kommen Prompts
+  bei Edits), in der Reihenfolge der Sitzung; fehlgeschlagene, abgelehnte
+  und unterbrochene Aufrufe bleiben draußen. Ausgeschaltet kommen Prompts
   mit `> ` zitiert, Antworten als Markdown-Quelltext und Werkzeugaufrufe als
   je eine Zeile. Im Terminal werden die Befehlsblöcke so kopiert, wie sie im
   Pane standen.

@@ -1,5 +1,17 @@
 # Release Notes
 
+## Version 1.25.2 (07.12.2026)
+
+"Code blocks only" leaves out tool calls that failed or never ran.
+
+### Fixed
+
+- **[FIX] Copy dialog copied commands that never ran.** With "Code blocks
+  only" the AI pane's copy dialog took the code of every tool call, including
+  calls that failed, were rejected or were interrupted. Those are now left
+  out; a call that is still running is kept. Without the code filter every
+  call is still listed as one line.
+
 ## Version 1.25.1 (07.12.2026)
 
 "Code blocks only" in the AI pane's Copy dialog now finds the code you see in the pane.
