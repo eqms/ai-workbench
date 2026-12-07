@@ -1949,8 +1949,8 @@ fn render_about(frame: &mut Frame, area: Rect) {
             Style::default().add_modifier(Modifier::BOLD),
         )),
         Line::from("  F1-F6: Switch panes"),
-        Line::from("  F8: Open settings"),
-        Line::from("  Ctrl+Q/C: Quit"),
+        Line::from("  Shift+F8: Open settings"),
+        Line::from("  Ctrl+Q: Quit"),
     ];
 
     let paragraph = Paragraph::new(text).alignment(Alignment::Center);

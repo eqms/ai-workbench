@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AI Workbench – Cheatsheet v1.25.5</title>
+<style>
+@page { size: A4 landscape; margin: 7mm 8mm 7mm 8mm; }
+* { box-sizing: border-box; }
+body { font-family: -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 7.15pt; line-height: 1.24; color: #1d2330; margin: 0; }
+header { display: flex; align-items: baseline; justify-content: space-between; border-bottom: 2px solid #0f6b7a; padding-bottom: 2.5mm; margin-bottom: 2.5mm; }
+header h1 { font-size: 15pt; margin: 0; color: #0f6b7a; letter-spacing: .2px; }
+header h1 span { color: #1d2330; font-weight: 400; font-size: 10pt; margin-left: 6px; }
+header .meta { font-size: 7.2pt; color: #5a6475; text-align: right; }
+.cols { column-count: 4; column-gap: 4mm; }
+section { break-inside: avoid; margin: 0 0 2.6mm 0; border: 0.6pt solid #cfd8e3; border-radius: 3px; padding: 1.6mm 2mm 1.4mm; background: #fbfcfe; }
+h2 { font-size: 8.2pt; margin: 0 0 1.2mm; color: #fff; background: #0f6b7a; padding: 0.8mm 1.8mm; border-radius: 2px; }
+h2.alt { background: #8a4b0f; }
+h2.new { background: #6a2c8f; }
+h3 { font-size: 7.4pt; margin: 1.4mm 0 0.6mm; color: #0f6b7a; }
+table { border-collapse: collapse; width: 100%; }
+td { vertical-align: top; padding: 0.35mm 0; }
+td.k { white-space: nowrap; padding-right: 1.6mm; width: 1%; }
+tr + tr td { border-top: 0.3pt dotted #d9e0e8; }
+kbd { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 6.5pt; background: #eef2f7; border: 0.5pt solid #b9c4d2; border-bottom-width: 1pt; border-radius: 2px; padding: 0 1.2px; color: #10202e; }
+code { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 6.4pt; background: #f1f3f6; padding: 0 1px; border-radius: 2px; }
+p { margin: 0.8mm 0; }
+.n { color: #5a6475; font-size: 6.6pt; }
+.tag { display: inline-block; font-size: 5.6pt; background: #6a2c8f; color: #fff; border-radius: 2px; padding: 0 2px; vertical-align: 1px; }
+ul { margin: 0.6mm 0 0.6mm 3mm; padding: 0; }
+li { margin: 0.2mm 0; }
+.c-u { color: #b08900; font-weight: 600; } .c-m { color: #d36b00; font-weight: 600; } .c-s { color: #1f8a3a; font-weight: 600; } .c-i { color: #7b8794; font-weight: 600; } .c-c { color: #c62828; font-weight: 600; }
+.layout { font-family: "SF Mono", Menlo, monospace; font-size: 6pt; line-height: 1.15; white-space: pre; background: #f1f4f8; padding: 1mm; border-radius: 2px; margin: 0.6mm 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>AI Workbench <span>Cheatsheet – Shortcuts &amp; Features</span></h1>
+  <div class="meta">Version 1.25.5 · 07.12.2026 · Linux &amp; macOS<br>Full reference in the app: <kbd>F12</kbd> (search with <kbd>/</kbd>) · Details: USAGE.md</div>
+</header>
+
+<div class="cols">
+
+<section>
+<h2>Layout</h2>
+<div class="layout">┌────────────┬──────────────────────┐
+│ Files   F1 │      Preview F2      │
+│            ├───────┬──────┬───────┤
+│            │ AI F4 │Git F5│Term F6│
+└────────────┴───────┴──────┴───────┘
+ Footer: shortcuts · date · version</div>
+<p class="n">All panes point at the same working directory. With all upper panes hidden, the AI pane uses the full screen.</p>
+</section>
+
+<section>
+<h2>Global – Panes</h2>
+<table>
+<tr><td class="k"><kbd>F1</kbd></td><td>Toggle file browser</td></tr>
+<tr><td class="k"><kbd>F2</kbd></td><td>Toggle preview</td></tr>
+<tr><td class="k"><kbd>F3</kbd></td><td>Maximize / restore preview</td></tr>
+<tr><td class="k"><kbd>F4</kbd></td><td>Focus AI pane (Claude, Codex, Antigravity, OpenCode, Pi)</td></tr>
+<tr><td class="k"><kbd>F5</kbd></td><td>Toggle LazyGit (restarts in current directory)</td></tr>
+<tr><td class="k"><kbd>F6</kbd></td><td>Toggle terminal (follows the directory)</td></tr>
+<tr><td class="k"><kbd>F7</kbd></td><td>Jump to <code>~/.claude</code> (again: back)</td></tr>
+<tr><td class="k"><kbd>F8</kbd></td><td>Switch AI backend (menu)</td></tr>
+<tr><td class="k"><kbd>Shift+F8</kbd></td><td>Settings</td></tr>
+<tr><td class="k"><kbd>F10</kbd></td><td>About / licenses</td></tr>
+<tr><td class="k"><kbd>F12</kbd> <kbd>?</kbd></td><td>Help (<kbd>?</kbd> only in browser/preview)</td></tr>
+<tr><td class="k"><kbd>Alt+Shift+←/→</kbd></td><td>File browser narrower / wider</td></tr>
+<tr><td class="k"><kbd>Alt+Shift+↑/↓</kbd></td><td>AI pane lower / taller</td></tr>
+<tr><td class="k">Drag border</td><td>Resize panes with the mouse (saved)</td></tr>
+</table>
+</section>
+
+<section>
+<h2>Global – Actions</h2>
+<table>
+<tr><td class="k"><kbd>Ctrl+Q</kbd></td><td>Quit (<kbd>Ctrl+C</kbd> goes to the pane)</td></tr>
+<tr><td class="k"><kbd>Ctrl+P</kbd></td><td>Fuzzy finder: find and open a file</td></tr>
+<tr><td class="k"><kbd>Ctrl+O</kbd></td><td>Open Markdown preview (path with tab completion)</td></tr>
+<tr><td class="k"><kbd>Ctrl+X</kbd></td><td>Export Markdown → MD / PDF</td></tr>
+<tr><td class="k"><kbd>Shift+F2</kbd></td><td>Open in external editor</td></tr>
+<tr><td class="k"><kbd>F9</kbd></td><td>File menu (browser) · copy output (terminals)</td></tr>
+<tr><td class="k"><kbd>Shift+F9</kbd> <kbd>Ctrl+F9</kbd></td><td>Copy last N lines (enter the count)</td></tr>
+<tr><td class="k"><kbd>Shift+F4</kbd></td><td>Reader view in the browser</td></tr>
+<tr><td class="k"><kbd>Ctrl+F4</kbd></td><td>Copy dialog (= Copy button)</td></tr>
+<tr><td class="k"><kbd>F11</kbd></td><td>Universal paste: clipboard into the active pane</td></tr>
+<tr><td class="k">Right-click</td><td>Paste into the pane under the mouse</td></tr>
+<tr><td class="k"><kbd>Ctrl+Shift+W</kbd></td><td>Run the setup wizard again</td></tr>
+<tr><td class="k"><kbd>Esc</kbd></td><td>Close dialog / help, release a stuck selection</td></tr>
+</table>
+</section>
+
+<section>
+<h2>File Browser (F1)</h2>
+<table>
+<tr><td class="k"><kbd>j</kbd>/<kbd>k</kbd> <kbd>↑</kbd>/<kbd>↓</kbd></td><td>Move</td></tr>
+<tr><td class="k"><kbd>PgUp</kbd>/<kbd>PgDn</kbd></td><td>One page</td></tr>
+<tr><td class="k"><kbd>Home</kbd>/<kbd>End</kbd> <kbd>g</kbd>/<kbd>G</kbd></td><td>First / last entry</td></tr>
+<tr><td class="k"><kbd>Enter</kbd> <kbd>→</kbd> <kbd>l</kbd></td><td>Expand/collapse dir · file: focus preview</td></tr>
+<tr><td class="k"><kbd>⌫</kbd> <kbd>←</kbd> <kbd>h</kbd></td><td>Collapse dir / jump to parent</td></tr>
+<tr><td class="k"><kbd>L</kbd> / <kbd>H</kbd></td><td>Dir becomes tree root / root one level up</td></tr>
+<tr><td class="k"><kbd>o</kbd></td><td>Open in browser / viewer</td></tr>
+<tr><td class="k"><kbd>O</kbd></td><td>Open directory in Finder / file manager</td></tr>
+<tr><td class="k"><kbd>.</kbd></td><td>Toggle hidden files</td></tr>
+<tr><td class="k"><kbd>i</kbd></td><td>Add to <code>.gitignore</code></td></tr>
+<tr><td class="k"><kbd>Ctrl+A</kbd></td><td>Toggle autosave</td></tr>
+<tr><td class="k"><kbd>q</kbd></td><td>Quit</td></tr>
+<tr><td class="k">Click ▶/▼, double-click</td><td>Expand / collapse dir</td></tr>
+<tr><td class="k">Drag onto AI/Terminal</td><td>Insert path (spaces are quoted)</td></tr>
+</table>
+<h3>Git status colours</h3>
+<p><span class="c-u">? untracked</span> · <span class="c-m">M modified</span> · <span class="c-s">+ staged</span> · <span class="c-i">· ignored</span> · <span class="c-c">! conflict</span><br><span class="n">Status bar: size, date, branch, counts.</span></p>
+</section>
+
+<section>
+<h2>File Menu (F9 in the browser)</h2>
+<table>
+<tr><td class="k"><kbd>n</kbd> / <kbd>N</kbd></td><td>New file / new directory</td></tr>
+<tr><td class="k"><kbd>r</kbd> · <kbd>u</kbd></td><td>Rename · duplicate</td></tr>
+<tr><td class="k"><kbd>c</kbd> · <kbd>m</kbd></td><td>Copy to … · move to …</td></tr>
+<tr><td class="k"><kbd>d</kbd></td><td>Delete (asks first)</td></tr>
+<tr><td class="k"><kbd>y</kbd> / <kbd>Y</kbd></td><td>Copy absolute / relative path</td></tr>
+<tr><td class="k"><kbd>x</kbd></td><td>Export Markdown as MD/PDF</td></tr>
+<tr><td class="k"><kbd>g</kbd></td><td>Go to path</td></tr>
+<tr><td class="k"><kbd>i</kbd></td><td>Add to <code>.gitignore</code></td></tr>
+<tr><td class="k"><kbd>p</kbd></td><td>Git pull (asks first)</td></tr>
+</table>
+</section>
+
+<section>
+<h2>Preview (F2)</h2>
+<table>
+<tr><td class="k"><kbd>j</kbd>/<kbd>k</kbd> <kbd>↑</kbd>/<kbd>↓</kbd></td><td>Scroll 1 line</td></tr>
+<tr><td class="k"><kbd>PgUp</kbd>/<kbd>PgDn</kbd></td><td>10 lines</td></tr>
+<tr><td class="k"><kbd>Home</kbd>/<kbd>End</kbd></td><td>Start / end</td></tr>
+<tr><td class="k"><kbd>h</kbd>/<kbd>l</kbd> <kbd>←</kbd>/<kbd>→</kbd></td><td>Scroll horizontally (also <kbd>Shift</kbd>+wheel)</td></tr>
+<tr><td class="k"><kbd>E</kbd></td><td>Edit mode</td></tr>
+<tr><td class="k"><kbd>Ctrl+S</kbd></td><td>Selection mode (line-based)</td></tr>
+<tr><td class="k">Scrollbars</td><td>Click and drag</td></tr>
+</table>
+<p class="n">Syntax highlighting for 500+ languages, Markdown rendered.</p>
+<h3>Search &amp; Replace</h3>
+<table>
+<tr><td class="k"><kbd>/</kbd> <kbd>Ctrl+F</kbd></td><td>Start search</td></tr>
+<tr><td class="k"><kbd>Ctrl+H</kbd></td><td>Search &amp; replace (in the editor)</td></tr>
+<tr><td class="k"><kbd>Tab</kbd></td><td>Switch find/replace field</td></tr>
+<tr><td class="k"><kbd>n</kbd>/<kbd>N</kbd> <kbd>Ctrl+N</kbd>/<kbd>P</kbd></td><td>Next / previous match</td></tr>
+<tr><td class="k"><kbd>Ctrl+I</kbd></td><td>Toggle case sensitivity</td></tr>
+<tr><td class="k"><kbd>Enter</kbd> · <kbd>Ctrl+R</kbd></td><td>Confirm/replace · replace all</td></tr>
+<tr><td class="k"><kbd>Esc</kbd></td><td>Close search</td></tr>
+</table>
+</section>
+
+<section>
+<h2>Editor (E in the preview)</h2>
+<table>
+<tr><td class="k"><kbd>Ctrl+S</kbd></td><td>Save</td></tr>
+<tr><td class="k"><kbd>Ctrl+A</kbd></td><td>Toggle autosave (<code>[AUTO]</code> in the title)</td></tr>
+<tr><td class="k"><kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Shift+Z</kbd></td><td>Undo / redo</td></tr>
+<tr><td class="k"><kbd>Ctrl+C</kbd> / <kbd>Ctrl+X</kbd></td><td>Copy / cut (no selection: current line)</td></tr>
+<tr><td class="k"><kbd>Ctrl+V</kbd></td><td>Paste</td></tr>
+<tr><td class="k"><kbd>Ctrl+Y</kbd></td><td>Delete line</td></tr>
+<tr><td class="k"><kbd>Shift+Arrows</kbd></td><td>Extend selection</td></tr>
+<tr><td class="k"><kbd>Esc</kbd></td><td>Exit (autosave or confirm)</td></tr>
+</table>
+</section>
+
+<section>
+<h2>Terminal Panes (F4 · F5 · F6)</h2>
+<table>
+<tr><td class="k"><kbd>Shift+Enter</kbd></td><td>Newline in the AI pane (kitty protocol: iTerm2 3.5+, Kitty, WezTerm, Ghostty)</td></tr>
+<tr><td class="k"><kbd>Alt+Enter</kbd> <kbd>Ctrl+J</kbd></td><td>Newline in the AI pane</td></tr>
+<tr><td class="k"><kbd>\</kbd> + <kbd>Enter</kbd></td><td>Newline in Claude Code (works everywhere)</td></tr>
+<tr><td class="k"><kbd>Shift+PgUp</kbd>/<kbd>PgDn</kbd></td><td>Scrollback 10 lines</td></tr>
+<tr><td class="k"><kbd>Shift+↑</kbd>/<kbd>↓</kbd></td><td>Scrollback 1 line</td></tr>
+<tr><td class="k"><kbd>Ctrl+S</kbd></td><td>Selection mode</td></tr>
+<tr><td class="k"><kbd>F9</kbd></td><td>Terminal: last command block · AI/LazyGit: last N lines</td></tr>
+<tr><td class="k"><kbd>Alt+←</kbd>/<kbd>→</kbd></td><td>Word navigation</td></tr>
+<tr><td class="k"><kbd>PageUp</kbd>/<kbd>PageDown</kbd></td><td>Line start / line end</td></tr>
+</table>
+<p class="n">Mouse wheel: goes to the application when it tracks the mouse (Claude Code, LazyGit), otherwise local scrollback.</p>
+</section>
+
+<section>
+<h2>Terminal Prefix (F6: Ctrl+B …)</h2>
+<p class="n">In the terminal every key goes to the shell (nano, mc, vim). Workbench commands via the prefix:</p>
+<table>
+<tr><td class="k"><kbd>Ctrl+B</kbd> <kbd>1</kbd>–<kbd>6</kbd></td><td>Same as <kbd>F1</kbd>–<kbd>F6</kbd></td></tr>
+<tr><td class="k"><kbd>Ctrl+B</kbd> <kbd>?</kbd> / <kbd>h</kbd></td><td>Help</td></tr>
+<tr><td class="k"><kbd>Ctrl+B</kbd> <kbd>s</kbd></td><td>Selection mode</td></tr>
+<tr><td class="k"><kbd>Ctrl+B</kbd> <kbd>c</kbd></td><td>Copy last command output</td></tr>
+<tr><td class="k"><kbd>Ctrl+B</kbd> <kbd>y</kbd></td><td>Copy dialog</td></tr>
+<tr><td class="k"><kbd>Ctrl+B</kbd> <kbd>o</kbd></td><td>Reader view in the browser</td></tr>
+<tr><td class="k"><kbd>Ctrl+B</kbd> <kbd>Ctrl+B</kbd></td><td>Send a literal <kbd>Ctrl+B</kbd></td></tr>
+<tr><td class="k"><kbd>Ctrl+Q</kbd></td><td>Quit (always reserved)</td></tr>
+</table>
+<p class="n">Disable: <code>pty.terminal_prefix: ""</code></p>
+</section>
+
+<section>
+<h2>Selecting &amp; Copying</h2>
+<h3>Keyboard selection (Ctrl+S)</h3>
+<table>
+<tr><td class="k"><kbd>j</kbd>/<kbd>k</kbd> <kbd>↑</kbd>/<kbd>↓</kbd></td><td>Adjust selection</td></tr>
+<tr><td class="k"><kbd>Shift+↑</kbd>/<kbd>↓</kbd></td><td>By 5 lines</td></tr>
+<tr><td class="k"><kbd>g</kbd> / <kbd>G</kbd></td><td>Buffer start / end</td></tr>
+<tr><td class="k"><kbd>Enter</kbd> / <kbd>y</kbd></td><td>Send to the AI pane</td></tr>
+<tr><td class="k"><kbd>Ctrl+C</kbd></td><td>To the system clipboard</td></tr>
+<tr><td class="k"><kbd>Esc</kbd></td><td>Cancel</td></tr>
+</table>
+<p class="n">Filter drops prompts, keeps errors and stack traces.</p>
+<h3>Mouse</h3>
+<ul>
+<li>Click + drag (preview, shell): character selection, release copies.</li>
+<li>In Claude Code and LazyGit the mouse belongs to the application.</li>
+<li>The first click after switching apps only activates the window.</li>
+</ul>
+</section>
+
+<section>
+<h2 class="new">Copy Button &amp; Copy Dialog <span class="tag">1.25</span></h2>
+<p><b>Copy</b> on the right of the top border of the AI pane, terminal and preview – click, <kbd>Ctrl+F4</kbd>, or <kbd>Ctrl+B</kbd> <kbd>y</kbd> in the terminal. Copies plain text.</p>
+<table>
+<tr><td class="k"><kbd>↑</kbd>/<kbd>↓</kbd> <kbd>Space</kbd></td><td>Move / tick (a group ticks all)</td></tr>
+<tr><td class="k"><kbd>a</kbd> / <kbd>n</kbd></td><td>All / none</td></tr>
+<tr><td class="k"><kbd>←</kbd>/<kbd>→</kbd></td><td>Fold / unfold a group</td></tr>
+<tr><td class="k"><kbd>t</kbd></td><td>Time filter: all / last hour / today</td></tr>
+<tr><td class="k"><kbd>c</kbd></td><td>AI pane: “Code blocks only” (on by default)</td></tr>
+<tr><td class="k"><kbd>Enter</kbd> / <kbd>Esc</kbd></td><td>Copy / cancel</td></tr>
+</table>
+<p class="n">AI: code from answers and tool calls (failed calls left out). Preview: marked block · last mouse selection · visible lines · whole file · lines from–to (type digits, <kbd>Tab</kbd> switches field).</p>
+</section>
+
+<section>
+<h2 class="new">Reader View <span class="tag">1.19–1.23</span></h2>
+<p><kbd>Shift+F4</kbd> (AI) · <kbd>Ctrl+B</kbd> <kbd>o</kbd> (terminal): pane content as a formatted page in the browser – AI from the Claude Code transcript, terminal as command/output blocks, with timestamps and copy buttons.</p>
+<table>
+<tr><td class="k"><kbd>Enter</kbd></td><td>Export everything (default) or the selection</td></tr>
+<tr><td class="k"><kbd>Space</kbd> <kbd>a</kbd> <kbd>n</kbd> <kbd>t</kbd></td><td>As in the copy dialog</td></tr>
+<tr><td class="k"><kbd>v</kbd></td><td>Theme: auto / light / dark / sepia</td></tr>
+<tr><td class="k"><kbd>+</kbd> / <kbd>-</kbd></td><td>Text size 10–32 px</td></tr>
+</table>
+<p class="n">The look applies to every browser page (also <kbd>o</kbd>), saved as <code>document.reader.*</code>.</p>
+</section>
+
+<section>
+<h2 class="alt">Dialogs with the Mouse</h2>
+<ul>
+<li>Every dialog and menu is clickable: rows, tabs, checkboxes, footer keys.</li>
+<li>In lists: the first click selects, a click on the selected row activates.</li>
+<li>The wheel moves the selection (settings, fuzzy finder, export dialog).</li>
+<li>Startup dialogs ignore clicks outside.</li>
+</ul>
+<h3>Input fields</h3>
+<p><kbd>←</kbd>/<kbd>→</kbd> <kbd>Home</kbd>/<kbd>End</kbd> cursor · <kbd>⌫</kbd>/<kbd>Del</kbd> delete · <kbd>Ctrl+V</kbd> paste · <kbd>Enter</kbd> OK · <kbd>Esc</kbd> cancel</p>
+</section>
+
+<section>
+<h2 class="alt">Startup</h2>
+<table>
+<tr><td class="k"><code>ai-workbench</code></td><td>AI CLI chooser (<kbd>Space</kbd>: remember choice)</td></tr>
+<tr><td class="k"><code>ai-workbench &lt;backend&gt;</code></td><td><code>claude</code>, <code>codex</code>, <code>antigravity</code>, <code>opencode</code>, <code>pi</code>, <code>ollama-opencode</code>, <code>ollama-pi</code></td></tr>
+</table>
+<h3>Claude start dialog</h3>
+<table>
+<tr><td class="k"><kbd>Tab</kbd>/<kbd>Shift+Tab</kbd></td><td>Section: permission mode · model · effort</td></tr>
+<tr><td class="k"><kbd>↑</kbd>/<kbd>↓</kbd> <kbd>←</kbd>/<kbd>→</kbd></td><td>Pick an option</td></tr>
+<tr><td class="k"><kbd>Enter</kbd></td><td>Start, remember choice per project</td></tr>
+<tr><td class="k"><kbd>Esc</kbd></td><td>Start with remembered values</td></tr>
+<tr><td class="k">Double-click</td><td>Pick a mode and start</td></tr>
+</table>
+<p class="n">Modes: default, acceptEdits, auto, plan, bypassPermissions, dangerouslySkip. <code>claude update</code> runs once a day in the background.</p>
+</section>
+
+<section>
+<h2 class="alt">Over SSH</h2>
+<h3>Image paste</h3>
+<p>Paste an image Base64-encoded (iTerm2: “Paste Base64-encoded content”, otherwise <code>base64 -i shot.png | pbcopy</code>) – it is stored on the server and the pane gets the path.</p>
+<h3>Page server <span class="tag">1.24</span></h3>
+<p><kbd>o</kbd>, reader view and <kbd>Ctrl+X</kbd> are served on <code>127.0.0.1:8765</code> of the server. Forward the port once per host:</p>
+<p><code>ssh -L 8765:127.0.0.1:8765 user@host</code></p>
+<p class="n">The footer shows the URL for 12 s and puts it on the clipboard. Port: <code>ui.remote_page_port</code> (0 = off). iTerm2/WezTerm also receive the file in <code>~/Downloads</code>.</p>
+</section>
+
+<section>
+<h2 class="alt">Command Line</h2>
+<table>
+<tr><td class="k"><code>-c, --config F</code></td><td>Load this config (read-only)</td></tr>
+<tr><td class="k"><code>--trust-local-config</code></td><td>Approve <code>./config.yaml</code></td></tr>
+<tr><td class="k"><code>--check-update</code></td><td>Check for updates</td></tr>
+<tr><td class="k"><code>--key-diag</code></td><td>Which keys arrive?</td></tr>
+<tr><td class="k"><code>--shortcut-diag</code></td><td>Collisions with Herdr (exit 1)</td></tr>
+<tr><td class="k"><code>--clipboard-diag</code></td><td>Test the clipboard</td></tr>
+<tr><td class="k"><code>--open-diag</code></td><td>Open/export over SSH</td></tr>
+<tr><td class="k"><code>--ssh-paste-diag</code></td><td>Image paste with cc-clip</td></tr>
+<tr><td class="k"><code>-V</code> · <code>-h</code></td><td>Version · help</td></tr>
+</table>
+<p class="n">Crash log: <code>~/Library/Caches/ai-workbench/crash.log</code> (macOS), <code>~/.cache/ai-workbench/crash.log</code> (Linux).</p>
+</section>
+
+<section>
+<h2 class="alt">Configuration</h2>
+<p><code>~/.config/ai-workbench/config.yaml</code> – or <kbd>Shift+F8</kbd>. A <code>./config.yaml</code> applies only after <code>--trust-local-config</code>.</p>
+<table>
+<tr><td class="k"><code>git.check_on_startup</code></td><td>Check remote at startup (off)</td></tr>
+<tr><td class="k"><code>git.auto_fetch</code></td><td>Fetch on repo switch (off)</td></tr>
+<tr><td class="k"><code>pty.scrollback_lines</code></td><td>Scrollback depth (1000)</td></tr>
+<tr><td class="k"><code>pty.copy_lines_count</code></td><td>N for <kbd>F9</kbd> (50)</td></tr>
+<tr><td class="k"><code>document.reader.*</code></td><td>Theme, text size of browser pages</td></tr>
+<tr><td class="k"><code>ui.remote_transfer</code></td><td>auto / off / iterm2 / wezterm</td></tr>
+<tr><td class="k"><code>ui.intro_animation</code></td><td>Startup animation</td></tr>
+</table>
+</section>
+
+<section>
+<h2 class="alt">Browser Preview (o)</h2>
+<p>HTML directly · Markdown and source code as reader page (theme from settings) · PDF in the viewer · images PNG/JPG/GIF/SVG/WebP · config and text files.</p>
+<p class="n">Key collisions with the Herdr terminal host: last section of the <kbd>F12</kbd> help.</p>
+</section>
+
+</div>
+</body>
+</html>

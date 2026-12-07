@@ -12,7 +12,7 @@
 #### Global (work everywhere, including terminals)
 | Key | Action |
 |-----|--------|
-| Ctrl+Q/C | Quit |
+| Ctrl+Q | Quit (Ctrl+C goes to the pane, e.g. to stop a command) |
 | Ctrl+P | Fuzzy Finder |
 | Ctrl+O | Open Markdown Preview (path dialog with tab-complete) |
 | Ctrl+X | Export Markdown as MD/PDF (format chooser + target path) |
@@ -370,7 +370,7 @@ The status bar shows file size, modification date, and git branch info.
 ### Browser Preview (o key)
 Open files in external applications:
 - **HTML/HTM**: Direct browser opening
-- **Markdown**: Converts to styled HTML with dark mode
+- **Markdown**: Opens as the reader page — theme and text size from Settings → Document
 - **PDF**: Opens in default PDF viewer
 - **Images**: PNG, JPG, GIF, SVG, WebP in system viewer
 - **Code files**: 500+ languages with syntax highlighting (Rust, Python, JS, Go, etc.)
@@ -443,8 +443,8 @@ When copying to Claude, output is automatically filtered:
 - Insert file paths directly into Claude or Terminal
 
 ### Git Integration
-- Auto-checks for remote changes when entering a different repository
-- Prompts to pull if remote is ahead
+- Remote check is off by default (a fetch runs the repository's own git config): switch on *Check Git Remote at Startup* for one fetch of the launch directory, or `git.auto_fetch` for a fetch on every repository switch
+- Prompts to pull if remote is ahead; F9 → p pulls on demand
 - Color-coded file status in file browser
 
 ### SSH Image Paste
@@ -708,7 +708,7 @@ Please attach the file when reporting a problem.
 #### Global (funktionieren überall, auch in Terminals)
 | Taste | Aktion |
 |-------|--------|
-| Ctrl+Q/C | Beenden |
+| Ctrl+Q | Beenden (Ctrl+C geht an den Bereich, z. B. zum Abbrechen eines Befehls) |
 | Ctrl+P | Fuzzy-Finder |
 | Ctrl+O | Markdown-Preview öffnen (Pfad-Dialog mit Tab-Vervollständigung) |
 | Ctrl+X | Markdown als MD/PDF exportieren (Formatwahl + Zielpfad) |
@@ -1078,7 +1078,7 @@ Die Statusleiste zeigt Dateigröße, Änderungsdatum und Git-Branch-Info.
 ### Browser-Vorschau (o-Taste)
 Dateien in externen Anwendungen öffnen:
 - **HTML/HTM**: Direkte Browser-Öffnung
-- **Markdown**: Konvertierung zu gestyltem HTML mit Dark-Mode
+- **Markdown**: Öffnet als Leseseite — Theme und Schriftgröße aus Einstellungen → Document
 - **PDF**: Öffnet im Standard-PDF-Viewer
 - **Bilder**: PNG, JPG, GIF, SVG, WebP im System-Viewer
 - **Code-Dateien**: 500+ Sprachen mit Syntax-Highlighting (Rust, Python, JS, Go, etc.)
@@ -1151,8 +1151,8 @@ Beim Kopieren zu Claude wird die Ausgabe automatisch gefiltert:
 - Dateipfade direkt in Claude oder Terminal einfügen
 
 ### Git-Integration
-- Automatische Prüfung auf Remote-Änderungen beim Repository-Wechsel
-- Aufforderung zum Pullen wenn Remote voraus ist
+- Remote-Prüfung ist standardmäßig aus (ein Fetch führt die Git-Konfiguration des Repositorys aus): *Check Git Remote at Startup* einschalten für einen Fetch des Startverzeichnisses, oder `git.auto_fetch` für einen Fetch bei jedem Repository-Wechsel
+- Aufforderung zum Pullen wenn Remote voraus ist; F9 → p holt auf Wunsch
 - Farbcodierte Dateistatus im Dateibrowser
 
 ### Bild-Paste über SSH

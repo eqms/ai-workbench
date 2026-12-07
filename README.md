@@ -145,6 +145,8 @@ cd ai-workbench && cargo build --release
 
 **See [USAGE.md](USAGE.md) for complete keyboard shortcuts and detailed usage guide.**
 
+Printable cheatsheet (A4 landscape, two pages): [English](docs/cheatsheet/ai-workbench-cheatsheet-en.pdf) · [Deutsch](docs/cheatsheet/ai-workbench-cheatsheet-de.pdf)
+
 ### What's New
 
 AI Workbench is versioned from **v1.0.0** onward. For the full, up-to-date changelog — including the latest release — see **[RELEASE_NOTES.md](RELEASE_NOTES.md)**.
@@ -363,6 +365,8 @@ cd ai-workbench && cargo build --release
 | Rechtsklick | Paste aus System-Clipboard in Pane unter dem Cursor (entspricht Kittys `mouse_map right press paste`) |
 
 **Siehe [USAGE.md](USAGE.md) für alle Tastenkürzel und detaillierte Bedienungsanleitung.**
+
+Cheatsheet zum Ausdrucken (A4 quer, zwei Seiten): [Deutsch](docs/cheatsheet/ai-workbench-cheatsheet-de.pdf) · [English](docs/cheatsheet/ai-workbench-cheatsheet-en.pdf)
 
 ### Was ist neu
 

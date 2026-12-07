@@ -1,5 +1,34 @@
 # Release Notes
 
+## Version 1.25.5 (07.12.2026)
+
+The F12 help covers everything added since 1.19, and a printable cheatsheet is available in English and German.
+
+### Added
+
+- **[ADD] Cheatsheet as PDF.** `docs/cheatsheet/` holds a two-page A4
+  landscape sheet with every shortcut and feature of this version, in English
+  and German, linked from the README. The HTML sources sit next to the PDFs;
+  print them again with any Chromium browser after a change.
+
+### Changed
+
+- **[CHG] F12 help brought up to date.** New sections for the Copy button and
+  its dialog, the reader view's export dialog, use over SSH (Base64 image
+  paste, page server) and startup with the command-line options. Pane
+  resizing (`Alt+Shift+Arrows`, dragging a border), `Ctrl+F9`, and the file
+  browser keys `i`, `q` and `Ctrl+A` are listed. Corrected: `F9` in the
+  Terminal copies the last command block, the git remote check is off by
+  default, and the `o` preview follows the browser page theme instead of
+  always being dark. USAGE.md had the same two outdated statements.
+
+### Fixed
+
+- **[FIX] `Ctrl+C` was listed as quit.** Help, USAGE.md and the about page
+  of Settings named `Ctrl+Q/C`; only `Ctrl+Q` quits, `Ctrl+C` goes to the
+  pane (to stop a command). The about page also said `F8` for Settings,
+  which is `Shift+F8`.
+
 ## Version 1.25.4 (07.12.2026)
 
 The preview's Copy dialog offers your last mouse selection.

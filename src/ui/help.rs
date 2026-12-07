@@ -150,6 +150,30 @@ fn shortcut_check_lines() -> Vec<Line<'static>> {
     out
 }
 
+/// Section heading in the help's yellow style
+fn heading(text: &'static str) -> Line<'static> {
+    Line::from(Span::styled(
+        text,
+        Style::default()
+            .fg(Color::Yellow)
+            .add_modifier(Modifier::BOLD),
+    ))
+}
+
+/// One shortcut row: the key column is padded to 13 cells, as in the
+/// hand-written rows; a longer key keeps one space before the text.
+fn key_row(key: &'static str, desc: &'static str, color: Color) -> Line<'static> {
+    Line::from(vec![
+        Span::styled(format!("  {:<12} ", key), Style::default().fg(color)),
+        Span::raw(desc),
+    ])
+}
+
+/// A dimmed explanatory line
+fn note(text: &'static str) -> Line<'static> {
+    Line::from(Span::styled(text, Style::default().fg(Color::DarkGray)))
+}
+
 /// All help content lines
 fn help_content() -> Vec<Line<'static>> {
     vec![
@@ -171,7 +195,7 @@ fn help_content() -> Vec<Line<'static>> {
         )),
         Line::from(""),
         Line::from(vec![
-            Span::styled("  Ctrl+Q/C     ", Style::default().fg(Color::Cyan)),
+            Span::styled("  Ctrl+Q       ", Style::default().fg(Color::Cyan)),
             Span::raw("Quit Application"),
         ]),
         Line::from(vec![
@@ -212,8 +236,9 @@ fn help_content() -> Vec<Line<'static>> {
         ]),
         Line::from(vec![
             Span::styled("               ", Style::default().fg(Color::Cyan)),
-            Span::raw("u:Dup, c:Copy, m:Move, d:Del, y/Y:Path, x:Export)"),
+            Span::raw("u:Dup, c:Copy, m:Move, d:Del, y/Y:Path, x:Export,"),
         ]),
+        key_row("", "g:Go to path, i:.gitignore, p:Git pull)", Color::Cyan),
         Line::from(vec![
             Span::styled("  F10          ", Style::default().fg(Color::Cyan)),
             Span::raw("About / License Info"),
@@ -242,6 +267,9 @@ fn help_content() -> Vec<Line<'static>> {
             Span::styled("  Esc          ", Style::default().fg(Color::Cyan)),
             Span::raw("Close Dialogs / Help / cancel stuck mouse selection (XRDP)"),
         ]),
+        key_row("Alt+Shift+←/→", "Shrink / grow the File Browser width", Color::Cyan),
+        key_row("Alt+Shift+↑/↓", "Shrink / grow the AI pane height", Color::Cyan),
+        key_row("Drag border", "Resize panes with the mouse (saved automatically)", Color::Cyan),
         Line::from(""),
         // Context Shortcuts
         Line::from(Span::styled(
@@ -278,7 +306,7 @@ fn help_content() -> Vec<Line<'static>> {
         ]),
         Line::from(vec![
             Span::styled("  F4           ", Style::default().fg(Color::Cyan)),
-            Span::raw("Claude Code (PTY)"),
+            Span::raw("Focus AI pane (Claude / Codex / Antigravity / OpenCode / Pi)"),
         ]),
         Line::from(vec![
             Span::styled("  F5           ", Style::default().fg(Color::Cyan)),
@@ -337,10 +365,10 @@ fn help_content() -> Vec<Line<'static>> {
             Span::styled("  .            ", Style::default().fg(Color::Cyan)),
             Span::raw("Toggle hidden files"),
         ]),
-        Line::from(vec![
-            Span::styled("  F9 → i       ", Style::default().fg(Color::Cyan)),
-            Span::raw("Add to .gitignore (via File Menu)"),
-        ]),
+        key_row("i", "Add to .gitignore (also F9 → i)", Color::Cyan),
+        key_row("Ctrl+A", "Toggle autosave", Color::Cyan),
+        key_row("q", "Quit", Color::Cyan),
+        key_row("F9 → g", "Go to path (via File Menu)", Color::Cyan),
         Line::from(vec![
             Span::styled("  F9 → p       ", Style::default().fg(Color::Cyan)),
             Span::raw("Git pull (via File Menu)"),
@@ -395,8 +423,11 @@ fn help_content() -> Vec<Line<'static>> {
             "  Git Remote:",
             Style::default().fg(Color::DarkGray),
         )),
-        Line::from("  - Auto-checks for remote changes on repo switch"),
-        Line::from("  - Prompts to pull if remote is ahead"),
+        Line::from("  - Off by default: a fetch runs the repo's own git config"),
+        Line::from("  - Settings → General → Check Git Remote at Startup:"),
+        Line::from("    one fetch for the launch dir, pull offered when behind"),
+        Line::from("  - git.auto_fetch: fetch on every repo switch (opt-in)"),
+        Line::from("  - F9 → p pulls on demand (asks first)"),
         Line::from(""),
         // Browser Preview
         Line::from(Span::styled(
@@ -407,10 +438,10 @@ fn help_content() -> Vec<Line<'static>> {
         )),
         Line::from(""),
         Line::from("  - HTML/HTM:  Direct browser opening"),
-        Line::from("  - Markdown:  Convert to styled HTML, dark mode"),
+        Line::from("  - Markdown:  Reader page (theme + text size from Settings → Document)"),
         Line::from("  - PDF:       Open in default PDF viewer"),
         Line::from("  - Images:    PNG/JPG/GIF/SVG/WebP in viewer"),
-        Line::from("  - Code:      500+ languages with syntax highlighting"),
+        Line::from("  - Code:      500+ languages, coloured to match the page theme"),
         Line::from("  - Config:    TOML/INI/CONF/CFG/ENV and more"),
         Line::from("  - Text:      LOG/CSV/TSV and other text files"),
         Line::from(""),
@@ -641,12 +672,13 @@ fn help_content() -> Vec<Line<'static>> {
         ]),
         Line::from(vec![
             Span::styled("  F9           ", Style::default().fg(Color::Cyan)),
-            Span::raw("Copy last N lines to clipboard (default from config.yaml)"),
+            Span::raw("Copy output: Terminal = last command block, AI/LazyGit = last N lines"),
         ]),
         Line::from(vec![
             Span::styled("  Shift+F9     ", Style::default().fg(Color::Cyan)),
             Span::raw("Copy last N lines (interactive: enter custom line count)"),
         ]),
+        key_row("Ctrl+F9", "Same as Shift+F9", Color::Cyan),
         Line::from(vec![
             Span::styled("  Shift+F4     ", Style::default().fg(Color::Cyan)),
             Span::raw("Reader view in browser (AI pane: session, Terminal: scrollback)"),
@@ -700,6 +732,33 @@ fn help_content() -> Vec<Line<'static>> {
             Span::styled("  PageDown     ", Style::default().fg(Color::Green)),
             Span::raw("Jump to line end (End)"),
         ]),
+        Line::from(""),
+        // Copy button / copy dialog (v1.25)
+        heading("Copy Button & Copy Dialog (Ctrl+F4, Terminal: Ctrl+B y)"),
+        Line::from(""),
+        Line::from("  Click \"Copy\" on the right of the top border of the AI pane,"),
+        Line::from("  Terminal or Preview: plain text to the clipboard."),
+        key_row("↑/↓  Space", "Move / tick entry (group ticks all its entries)", Color::Green),
+        key_row("a / n", "Tick all / none", Color::Green),
+        key_row("←/→", "Fold / unfold a group", Color::Green),
+        key_row("t", "Time filter: All / Last hour / Today", Color::Green),
+        key_row("c", "AI pane: Code blocks only (on by default)", Color::Green),
+        key_row("Enter / Esc", "Copy / cancel", Color::Green),
+        note("  AI pane: code of answers and tool calls (failed calls left out)."),
+        note("  Preview: Marked selection / Last mouse selection / Visible lines /"),
+        note("  Whole file / Lines from–to (type digits, Tab or ←/→ switches field)."),
+        Line::from(""),
+        // Reader view export dialog (v1.19 / v1.23)
+        heading("Reader View (Shift+F4, Terminal: Ctrl+B o)"),
+        Line::from(""),
+        Line::from("  Opens the pane as a readable page in the browser: AI pane from the"),
+        Line::from("  Claude Code session transcript, Terminal as command/output blocks."),
+        key_row("Enter", "Export everything (default) or the ticked selection", Color::Green),
+        key_row("Space a n t", "Tick / all / none / time filter (as in the Copy dialog)", Color::Green),
+        key_row("v", "Look row: theme Auto / Light / Dark / Sepia", Color::Green),
+        key_row("+ / -", "Look row: text size (10–32 px, saved for all pages)", Color::Green),
+        key_row("Esc", "Cancel", Color::Green),
+        note("  Messages and commands carry timestamps; groups by cwd + git branch."),
         Line::from(""),
         // IMPORTANT: Selection Mode (highlighted section)
         Line::from("━".repeat(40)),
@@ -832,6 +891,41 @@ fn help_content() -> Vec<Line<'static>> {
         Line::from("  Claude/Terminal panes to insert path."),
         Line::from("  Paths with spaces are auto-quoted."),
         Line::from(""),
+        // Remote use over SSH (v1.22 / v1.24)
+        heading("Remote over SSH"),
+        Line::from(""),
+        Line::from("  Image paste: paste an image Base64-encoded (iTerm2: \"Paste"),
+        Line::from("  Base64-encoded content\"; else base64 -i shot.png | pbcopy)."),
+        Line::from("  It is stored on the server and the pane gets the file path."),
+        Line::from(""),
+        Line::from("  Page server: o, reader view and Ctrl+X pages are served on"),
+        Line::from("  127.0.0.1:8765 of the server. Forward it once per host:"),
+        Line::from(Span::styled(
+            "    ssh -L 8765:127.0.0.1:8765 user@host",
+            Style::default().fg(Color::Green),
+        )),
+        Line::from("  The footer shows the URL for 12 s and copies it to the clipboard."),
+        note("  Port: ui.remote_page_port (Settings → Paths), 0 = off."),
+        note("  iTerm2/WezTerm also receive the file in ~/Downloads."),
+        Line::from(""),
+        // Startup and command line
+        heading("Startup & Command Line"),
+        Line::from(""),
+        key_row("ai-workbench", "Opens the AI CLI chooser (Space: remember choice)", Color::Cyan),
+        key_row("ai-workbench claude", "… codex | antigravity | opencode | pi | ollama-*", Color::Cyan),
+        Line::from("  Claude start dialog: permission mode, model, effort — remembered"),
+        Line::from("  per project (Tab section, Enter start+save, Esc remembered values)."),
+        key_row("--config F", "Use this config file (read-only)", Color::Cyan),
+        key_row("--trust-local-config", "Approve ./config.yaml of this directory", Color::Cyan),
+        key_row("--check-update", "Check for updates and exit", Color::Cyan),
+        key_row("--key-diag", "Show which keys the terminal delivers", Color::Cyan),
+        key_row("--shortcut-diag", "Shortcut collision check (Herdr)", Color::Cyan),
+        key_row("--clipboard-diag", "Clipboard backends + roundtrip test", Color::Cyan),
+        key_row("--open-diag", "Remote open/export + page server forward", Color::Cyan),
+        key_row("--ssh-paste-diag", "cc-clip image paste readiness", Color::Cyan),
+        note("  Crash log: ~/Library/Caches/ai-workbench/crash.log (macOS),"),
+        note("  ~/.cache/ai-workbench/crash.log (Linux)."),
+        Line::from(""),
         // Configuration
         Line::from(Span::styled(
             "Configuration (config.yaml)",
@@ -844,6 +938,10 @@ fn help_content() -> Vec<Line<'static>> {
         Line::from("  - Layout percentages"),
         Line::from("  - File browser settings (hidden files, date)"),
         Line::from("  - Claude startup prefixes (optional)"),
+        Line::from("  - git.auto_fetch / git.check_on_startup (both off by default)"),
+        Line::from("  - document.reader.font_size / .theme (browser pages)"),
+        Line::from("  - pty.scrollback_lines, pty.copy_lines_count, pty.terminal_prefix"),
+        Line::from("  - ./config.yaml is used only after --trust-local-config"),
         Line::from(""),
         // Footer
         Line::from(Span::styled(
