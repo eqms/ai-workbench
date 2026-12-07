@@ -132,6 +132,8 @@ pub struct App {
     pub copy_range: ui::copy_range::CopyRangeState,
     /// Copy buttons as drawn in the last frame, for the mouse handler.
     pub copy_buttons: CopyButtons,
+    /// Last mouse selection in the preview, offered by its Copy dialog.
+    pub(crate) preview_mouse_mark: Option<copy_dialog::PreviewMouseMark>,
     // Selected Claude permission mode
     pub claude_permission_mode: ClaudePermissionMode,
     // Whether Claude PTY is pending (waiting for permission mode selection)
@@ -400,6 +402,7 @@ impl App {
             export_select: Default::default(),
             copy_range: Default::default(),
             copy_buttons: Default::default(),
+            preview_mouse_mark: None,
             claude_permission_mode,
             claude_pty_pending,
             program_status_source: None,

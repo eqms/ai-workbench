@@ -1,5 +1,18 @@
 # Release Notes
 
+## Version 1.25.4 (07.12.2026)
+
+The preview's Copy dialog offers your last mouse selection.
+
+### Fixed
+
+- **[FIX] A mouse selection in the preview never reached the Copy dialog.**
+  It is copied and cleared when the mouse button is released, so by the time
+  the Copy button was clicked it was gone. The dialog now offers it as
+  **Last mouse selection**, preselected, until the file is left or reloaded
+  or the dialog has copied something, so old text is never preselected
+  later; a visible mark (editor block, Ctrl+S) still comes first.
+
 ## Version 1.25.3 (07.12.2026)
 
 The Copy button no longer covers the end of a preview title with wide characters.

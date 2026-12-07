@@ -139,6 +139,11 @@ pub struct PreviewState {
     // offset, so this is the only place that knows what is on screen.
     pub cached_visible_rows: (usize, usize),
 
+    // Counts `load_file` calls. Anything remembered about the shown file (the
+    // Copy dialog's last mouse selection) is valid only for one load: leaving
+    // the file and coming back must not bring it back.
+    pub load_generation: u64,
+
     // True only when `content` holds the file's complete text. A placeholder
     // (binary, too large, special file) must never reach the editor — saving
     // it would overwrite the file with the placeholder text.
@@ -166,6 +171,7 @@ impl Default for PreviewState {
             last_modified: None,
             cached_h_scrollbar_area: None,
             cached_visible_rows: (0, 0),
+            load_generation: 0,
             editable: false,
         }
     }
@@ -183,6 +189,7 @@ impl PreviewState {
         }
 
         self.current_file = Some(path.clone());
+        self.load_generation = self.load_generation.wrapping_add(1);
         self.scroll = 0;
         self.horizontal_scroll = 0;
         self.is_markdown = is_markdown_file(&path);

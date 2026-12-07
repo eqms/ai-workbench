@@ -232,6 +232,9 @@ impl App {
         if text.is_empty() {
             return;
         }
+        if source_pane == PaneId::Preview {
+            self.remember_preview_mouse_selection(&text);
+        }
 
         // Copy to system clipboard
         let outcome = crate::clipboard::copy_to_clipboard(&text);

@@ -3,7 +3,10 @@
 //! Four choices put plain text on the clipboard:
 //!
 //! * **Marked selection** — only when a block is marked in the editor (or a
-//!   line selection is active); then it is the default.
+//!   line selection is active); then it is the default. Without one, the
+//!   last mouse selection in the same, unchanged file takes this place as
+//!   **Last mouse selection**: a mouse selection is copied and cleared on
+//!   release, so it is gone by the time the button is clicked.
 //! * **Visible lines** — what the pane shows right now; otherwise the default.
 //! * **Whole file** — the file's text.
 //! * **Lines from–to** — two number fields, prefilled with the visible range.
@@ -82,6 +85,8 @@ pub struct CopyRangeSource {
     pub whole: String,
     /// The marked text, if something is marked.
     pub marked: Option<String>,
+    /// `marked` is the remembered last mouse selection, not a visible mark.
+    pub marked_from_mouse: bool,
     /// First visible line (0-based) and the number of visible lines.
     pub first_visible: usize,
     pub visible_count: usize,
@@ -330,10 +335,12 @@ pub fn render(frame: &mut Frame, area: Rect, state: &mut CopyRangeState) {
         match choice {
             RangeChoice::Marked => {
                 let n = state.source.marked.as_deref().map_or(0, count_lines);
-                spans.push(Span::styled(
-                    format!("{:<22}", "Marked selection"),
-                    label_style,
-                ));
+                let label = if state.source.marked_from_mouse {
+                    "Last mouse selection"
+                } else {
+                    "Marked selection"
+                };
+                spans.push(Span::styled(format!("{:<22}", label), label_style));
                 spans.push(Span::styled(format!("{} lines", n), dim));
             }
             RangeChoice::Visible => {
@@ -443,6 +450,7 @@ mod tests {
             whole: lines.join("\n") + "\n",
             lines,
             marked: marked.map(String::from),
+            marked_from_mouse: false,
             first_visible: 3,
             visible_count: 4,
         }
@@ -532,6 +540,25 @@ mod tests {
             RangeClick::Choice(2)
         );
         assert_eq!(state.hit_test(0, 0), RangeClick::Outside);
+    }
+
+    #[test]
+    fn a_remembered_mouse_selection_is_labelled_as_such() {
+        let mut state = CopyRangeState::default();
+        state.open(CopyRangeSource {
+            marked_from_mouse: true,
+            ..source(Some("let x = 1;"))
+        });
+        assert_eq!(state.current(), RangeChoice::Marked);
+        assert_eq!(state.text(), "let x = 1;");
+        let mut terminal = Terminal::new(TestBackend::new(90, 20)).unwrap();
+        terminal.draw(|f| render(f, f.area(), &mut state)).unwrap();
+        let screen: String = (0..20)
+            .flat_map(|y| (0..90).map(move |x| (x, y)))
+            .map(|(x, y)| terminal.backend().buffer()[(x, y)].symbol().to_string())
+            .collect();
+        assert!(screen.contains("Last mouse selection"));
+        assert!(!screen.contains("Marked selection"));
     }
 
     #[test]

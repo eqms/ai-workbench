@@ -6,6 +6,8 @@
 //! the pane's top border, by Ctrl+F4, and by `Ctrl+B y` in the Terminal pane.
 //! The reader view (Shift+F4) stays a separate path.
 
+use std::path::PathBuf;
+
 use crossterm::event::{KeyCode, KeyEvent};
 
 use crate::types::{EditorMode, PaneId};
@@ -65,6 +67,7 @@ impl App {
             .unwrap_or_else(|| path.display().to_string());
         let (first_visible, visible_count) = preview.cached_visible_rows;
 
+        let mut marked_from_mouse = false;
         let (lines, whole, marked) = match (preview.mode, preview.editor.as_ref()) {
             (EditorMode::Edit, Some(editor)) => {
                 let lines: Vec<String> = editor.lines().to_vec();
@@ -109,6 +112,16 @@ impl App {
                     .map(|(start, end)| {
                         source_lines[start..=end.min(source_lines.len() - 1)].join("\n")
                     });
+                // No visible mark: offer the last mouse selection, as long as
+                // it was made in this file and the text has not changed since.
+                let marked = marked.or_else(|| {
+                    let mark = self.preview_mouse_mark.as_ref()?;
+                    let same = mark.file == *path
+                        && mark.generation == preview.load_generation
+                        && mark.fingerprint == content_fingerprint(&preview.content);
+                    marked_from_mouse = same;
+                    same.then(|| mark.text.clone())
+                });
                 (lines, preview.content.clone(), marked)
             }
         };
@@ -116,10 +129,31 @@ impl App {
             title,
             lines,
             whole,
+            marked_from_mouse,
             marked,
             first_visible,
             visible_count,
         })
+    }
+
+    /// Remember a mouse selection made in the preview (called when it is
+    /// copied on release), so the Copy dialog can offer it afterwards.
+    ///
+    /// Only in the read-only view, whose text the selection was taken from,
+    /// and only when it holds more than whitespace.
+    pub(super) fn remember_preview_mouse_selection(&mut self, text: &str) {
+        let Some(file) = self.preview.current_file.clone() else {
+            return;
+        };
+        if self.preview.mode != EditorMode::ReadOnly || text.trim().is_empty() {
+            return;
+        }
+        self.preview_mouse_mark = Some(PreviewMouseMark {
+            file,
+            generation: self.preview.load_generation,
+            fingerprint: content_fingerprint(&self.preview.content),
+            text: text.to_string(),
+        });
     }
 
     /// Put `text` on the clipboard and show the usual copy flash. Empty text
@@ -161,11 +195,14 @@ impl App {
         }
     }
 
-    /// Enter in the preview's copy dialog.
+    /// Enter in the preview's copy dialog. A remembered mouse selection is
+    /// used up by any copy from the dialog: the next Ctrl+F4 must not
+    /// preselect old text the user no longer has in mind.
     pub(super) fn confirm_copy_range(&mut self) {
         let text = self.copy_range.text();
         if self.copy_text(&text, "Copy: nothing to copy") {
             self.copy_range.close();
+            self.preview_mouse_mark = None;
         }
     }
 
@@ -196,6 +233,27 @@ impl App {
             RangeClick::Inside => {}
         }
     }
+}
+
+/// The last mouse selection in the preview. A mouse selection is copied and
+/// cleared when the button is released, so without this the Copy dialog
+/// could never offer it.
+#[derive(Debug, Clone)]
+pub(crate) struct PreviewMouseMark {
+    file: PathBuf,
+    /// `PreviewState::load_generation` when it was made.
+    generation: u64,
+    /// Of the preview text the selection was taken from; a reload or another
+    /// file makes the remembered text stale.
+    fingerprint: u64,
+    text: String,
+}
+
+fn content_fingerprint(content: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    content.hash(&mut hasher);
+    hasher.finish()
 }
 
 /// The text between two editor positions `(row, col, row, col)`, columns in
@@ -241,6 +299,19 @@ mod tests {
     fn slices_across_lines() {
         assert_eq!(slice_lines(&lines(), (0, 3, 2, 1)), "ä() {\n    x\n}");
         assert_eq!(slice_lines(&lines(), (1, 4, 2, 0)), "x\n");
+    }
+
+    #[test]
+    fn the_fingerprint_follows_the_text() {
+        use super::content_fingerprint;
+        assert_eq!(
+            content_fingerprint("fn a() {}"),
+            content_fingerprint("fn a() {}")
+        );
+        assert_ne!(
+            content_fingerprint("fn a() {}"),
+            content_fingerprint("fn b() {}")
+        );
     }
 
     #[test]

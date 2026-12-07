@@ -174,8 +174,10 @@ view (Shift+F4) is unchanged.
   failed, were rejected or were interrupted are left out. Switched off, prompts come quoted with `> `,
   answers as Markdown source and tool calls as one line each. In the Terminal
   the command blocks are copied as they stood in the pane.
-- **Preview:** *Marked selection* (when a block is marked, then preselected),
-  *Visible lines*, *Whole file* or *Lines from–to*. Typing digits fills the
+- **Preview:** *Marked selection* (when a block is marked, then preselected;
+  without one, *Last mouse selection* offers what you last selected with the
+  mouse in this file, until the file is left or reloaded or the dialog has
+  copied something), *Visible lines*, *Whole file* or *Lines from–to*. Typing digits fills the
   line fields, `Tab` or `←`/`→` switches between them. In a rendered Markdown
   preview the line numbers count the rendered lines; *Whole file* copies the
   Markdown source.
@@ -877,7 +879,10 @@ eigener Weg: Die Leseansicht (Shift+F4) bleibt unverändert.
   je eine Zeile. Im Terminal werden die Befehlsblöcke so kopiert, wie sie im
   Pane standen.
 - **Vorschau:** *Marked selection* (wenn ein Block markiert ist, dann
-  vorgewählt), *Visible lines*, *Whole file* oder *Lines* von–bis. Ziffern
+  vorgewählt; ohne Markierung bietet *Last mouse selection* an, was zuletzt
+  mit der Maus in dieser Datei ausgewählt wurde — bis die Datei verlassen
+  oder neu geladen wird oder der Dialog etwas kopiert hat),
+  *Visible lines*, *Whole file* oder *Lines* von–bis. Ziffern
   füllen die Zeilenfelder, `Tab` oder `←`/`→` wechselt zwischen ihnen. In
   einer gerenderten Markdown-Vorschau zählen die Zeilennummern die
   gerenderten Zeilen; *Whole file* kopiert den Markdown-Quelltext.
