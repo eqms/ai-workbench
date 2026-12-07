@@ -10,6 +10,7 @@ use std::path::PathBuf;
 
 use crossterm::event::{KeyCode, KeyEvent};
 
+use crate::browser::pane_export::{CopyContent, CopyText};
 use crate::types::{EditorMode, PaneId};
 use crate::ui::copy_range::{CopyRangeSource, RangeChoice, RangeClick};
 use crate::ui::export_select::SelectMode;
@@ -159,6 +160,12 @@ impl App {
     /// Put `text` on the clipboard and show the usual copy flash. Empty text
     /// reports `empty` instead and returns false.
     fn copy_text(&mut self, text: &str, empty: &str) -> bool {
+        self.copy_text_with_note(text, empty, None)
+    }
+
+    /// [`Self::copy_text`] with a footer note that replaces the line count
+    /// once the copy succeeded.
+    fn copy_text_with_note(&mut self, text: &str, empty: &str, note: Option<String>) -> bool {
         if text.trim().is_empty() {
             self.set_clipboard_error_flash(empty.to_string());
             return false;
@@ -167,6 +174,9 @@ impl App {
         if outcome.is_success() {
             self.last_copy_time = Some(std::time::Instant::now());
             self.copy_flash_lines = text.lines().count();
+            // A message left by an earlier export would otherwise stand in
+            // for this copy's line count.
+            self.copy_flash_message = note;
         }
         self.handle_copy_outcome(outcome);
         true
@@ -177,20 +187,24 @@ impl App {
     pub(super) fn confirm_copy_select(&mut self) {
         debug_assert_eq!(self.export_select.mode, SelectMode::Copy);
         let included = self.export_select.included();
-        let code_only = self.export_select.code_only;
+        let content = self.export_select.content;
         let Some(source) = self.export_select.source.as_ref() else {
             self.export_select.close();
             return;
         };
-        let text = source.text(&included, code_only);
+        let transcript = source.is_transcript();
+        let copied = source.copy_text(&included, content);
         let empty = if !included.contains(&true) {
             "Copy: nothing selected"
-        } else if code_only {
-            "Copy: no code in the selection — c copies the text"
+        } else if transcript && content == CopyContent::Code {
+            "Copy: no code in the selection — c switches to Answers"
+        } else if transcript && content == CopyContent::Answers {
+            "Copy: no agent answer in the selection"
         } else {
             "Copy: the selection is empty"
         };
-        if self.copy_text(&text, empty) {
+        let note = transcript.then(|| copied_note(content, &copied));
+        if self.copy_text_with_note(&copied.text, empty, note) {
             self.export_select.close();
         }
     }
@@ -249,6 +263,39 @@ pub(crate) struct PreviewMouseMark {
     text: String,
 }
 
+/// Footer note after copying from a transcript: what went in, so a copy of
+/// tool-call commands is not mistaken for the code of the answers.
+fn copied_note(content: CopyContent, copied: &CopyText) -> String {
+    let lines = copied.text.lines().count();
+    let plural = |n: usize, word: &str| {
+        if n == 1 {
+            format!("{} {}", n, word)
+        } else {
+            format!("{} {}s", n, word)
+        }
+    };
+    match content {
+        CopyContent::Code => match (copied.answer_blocks, copied.tool_blocks) {
+            (0, tools) => format!(
+                "Copied {} from tool calls — the answers have no code blocks (c: Answers)",
+                plural(tools, "block")
+            ),
+            (answers, 0) => format!("Copied {} from the answers", plural(answers, "code block")),
+            (answers, tools) => format!(
+                "Copied {} from the answers + {} from tool calls",
+                plural(answers, "code block"),
+                tools
+            ),
+        },
+        CopyContent::Answers => format!(
+            "Copied {}, {}",
+            plural(copied.answers, "answer"),
+            plural(lines, "line")
+        ),
+        CopyContent::Everything => format!("Copied {}", plural(lines, "line")),
+    }
+}
+
 fn content_fingerprint(content: &str) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -284,6 +331,45 @@ fn slice_lines(lines: &[String], (sr, sc, er, ec): (usize, usize, usize, usize))
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn copied_note_says_where_the_code_came_from() {
+        use super::{copied_note, CopyContent, CopyText};
+        let copied = |answer_blocks, tool_blocks, answers| CopyText {
+            text: "a\nb".into(),
+            answer_blocks,
+            tool_blocks,
+            answers,
+        };
+        assert_eq!(
+            copied_note(CopyContent::Code, &copied(0, 10, 0)),
+            "Copied 10 blocks from tool calls — the answers have no code blocks (c: Answers)"
+        );
+        assert_eq!(
+            copied_note(CopyContent::Code, &copied(1, 0, 0)),
+            "Copied 1 code block from the answers"
+        );
+        assert_eq!(
+            copied_note(CopyContent::Code, &copied(2, 3, 0)),
+            "Copied 2 code blocks from the answers + 3 from tool calls"
+        );
+        assert_eq!(
+            copied_note(CopyContent::Answers, &copied(0, 0, 1)),
+            "Copied 1 answer, 2 lines"
+        );
+        assert_eq!(
+            copied_note(CopyContent::Everything, &copied(0, 0, 0)),
+            "Copied 2 lines"
+        );
+        // Every note keeps the footer flash up long enough to read it.
+        assert_eq!(
+            crate::app::file_ops::flash_hold_secs(Some(&copied_note(
+                CopyContent::Answers,
+                &copied(0, 0, 1)
+            ))),
+            5
+        );
+    }
+
     use super::slice_lines;
 
     fn lines() -> Vec<String> {

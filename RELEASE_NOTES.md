@@ -1,5 +1,38 @@
 # Release Notes
 
+## Version 1.26.0 (07.12.2026)
+
+The AI pane's Copy dialog copies structured code blocks or just the agent's answer, and says what it copied.
+
+### Added
+
+- **[ADD] Choice of content in the Copy dialog of the AI pane.** The row
+  **Copy: [Code] [Answers] [Everything]** replaces the "Code blocks only"
+  checkbox; `c` cycles, the options are clickable. **Answers** is new: the
+  final answer of each turn as Markdown, without prompts, tool calls and the
+  short notes the agent writes between them — the way to pass an answer on.
+- **[ADD] The footer says what was copied**, for five seconds: e.g.
+  "Copied 10 blocks from tool calls — the answers have no code blocks
+  (c: Answers)". A session whose answers have no code blocks used to copy
+  only the agent's background commands without a word, which looked like the
+  wrong text.
+
+### Changed
+
+- **[CHG] Code is copied as structured Markdown.** Every block is a fenced
+  code block with its language (`bash` for commands, the file type for
+  written files, the answer's own tag). A tool call's block carries a caption
+  with the tool and what the call did, e.g. `**Bash** · Run the tests`. With
+  more than one turn, *Code* and *Answers* put a heading
+  `## date time · prompt` above each turn. Code that contains a fence of its
+  own gets a longer one, so it cannot end the block early.
+
+### Fixed
+
+- **[FIX] Stale copy flash.** A copy right after a Markdown/PDF export, an
+  `o` page or a Copy-dialog note — through the Copy dialog, F9 or Shift+F9 —
+  could show the earlier message instead of its own line count.
+
 ## Version 1.25.5 (07.12.2026)
 
 The F12 help covers everything added since 1.19, and a printable cheatsheet is available in English and German.

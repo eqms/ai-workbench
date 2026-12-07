@@ -167,13 +167,23 @@ clipboard — no formatting, no timestamps. It is a path of its own: the reader
 view (Shift+F4) is unchanged.
 
 - **AI pane and Terminal:** the same list as the reader view — everything or
-  chosen turns/commands, grouped, with the time filter. In the AI pane
-  **Code blocks only** (`c`) is switched on: only code is copied — the fenced
-  code blocks of the agent's answers and the code of its tool calls (shell
-  commands, scripts, written files, edit replacements), in order; calls that
-  failed, were rejected or were interrupted are left out. Switched off, prompts come quoted with `> `,
-  answers as Markdown source and tool calls as one line each. In the Terminal
-  the command blocks are copied as they stood in the pane.
+  chosen turns/commands, grouped, with the time filter. In the Terminal the
+  command blocks are copied as they stood in the pane. In the AI pane the
+  **Copy** row picks what goes in (`c` cycles, the options are clickable):
+  - **Code** (default) — the fenced code blocks of the agent's answers and
+    the code of its tool calls (shell commands, scripts, written files, edit
+    replacements), in session order, each as a Markdown code block with its
+    language. A tool call's block has a caption naming the tool and what the
+    call did, e.g. `**Bash** · Run the tests`. Calls that failed, were
+    rejected or were interrupted are left out.
+  - **Answers** — the agent's final answer of each turn as Markdown, without
+    prompts, tool calls and the short notes it writes between them. The mode
+    for passing an answer on.
+  - **Everything** — prompts quoted with `> `, answers as Markdown source and
+    tool calls as one line each.
+
+  With more than one turn, *Code* and *Answers* put a heading
+  `## date time · prompt` above each turn.
 - **Preview:** *Marked selection* (when a block is marked, then preselected;
   without one, *Last mouse selection* offers what you last selected with the
   mouse in this file, until the file is left or reloaded or the dialog has
@@ -182,7 +192,9 @@ view (Shift+F4) is unchanged.
   preview the line numbers count the rendered lines; *Whole file* copies the
   Markdown source.
 - `Enter` copies, `Esc` cancels; rows, fields and the footer are clickable.
-  The footer confirms with the number of lines copied.
+  The footer confirms what was copied — in the AI pane where the code came
+  from, e.g. *Copied 10 blocks from tool calls — the answers have no code
+  blocks (c: Answers)*, otherwise the number of lines.
 
 #### Reader View (Shift+F4, Ctrl+B o)
 
@@ -869,15 +881,24 @@ die Zwischenablage legt — ohne Formatierung, ohne Zeitstempel. Das ist ein
 eigener Weg: Die Leseansicht (Shift+F4) bleibt unverändert.
 
 - **KI-Pane und Terminal:** dieselbe Liste wie in der Leseansicht — alles oder
-  gewählte Turns/Befehle, gruppiert, mit Zeitfilter. Im KI-Pane ist
-  **Code blocks only** (`c`) eingeschaltet: Kopiert wird nur Code — die
-  Code-Blöcke aus den Antworten des Agenten und der Code seiner
-  Werkzeugaufrufe (Shell-Befehle, Skripte, geschriebene Dateien, Ersetzungen
-  bei Edits), in der Reihenfolge der Sitzung; fehlgeschlagene, abgelehnte
-  und unterbrochene Aufrufe bleiben draußen. Ausgeschaltet kommen Prompts
-  mit `> ` zitiert, Antworten als Markdown-Quelltext und Werkzeugaufrufe als
-  je eine Zeile. Im Terminal werden die Befehlsblöcke so kopiert, wie sie im
-  Pane standen.
+  gewählte Turns/Befehle, gruppiert, mit Zeitfilter. Im Terminal werden die
+  Befehlsblöcke so kopiert, wie sie im Pane standen. Im KI-Pane wählt die
+  Zeile **Copy**, was hineinkommt (`c` schaltet weiter, die Optionen sind
+  klickbar):
+  - **Code** (Standard) — die Code-Blöcke aus den Antworten des Agenten und
+    der Code seiner Werkzeugaufrufe (Shell-Befehle, Skripte, geschriebene
+    Dateien, Ersetzungen bei Edits), in der Reihenfolge der Sitzung, jeweils
+    als Markdown-Codeblock mit Sprache. Ein Werkzeugaufruf bekommt eine
+    Beschriftung mit Werkzeug und Zweck, z. B. `**Bash** · Run the tests`.
+    Fehlgeschlagene, abgelehnte und unterbrochene Aufrufe bleiben draußen.
+  - **Answers** — die abschließende Antwort jedes Turns als Markdown, ohne
+    Prompts, Werkzeugaufrufe und die kurzen Zwischennotizen des Agenten. Der
+    Modus zum Weitergeben einer Antwort.
+  - **Everything** — Prompts mit `> ` zitiert, Antworten als
+    Markdown-Quelltext und Werkzeugaufrufe als je eine Zeile.
+
+  Bei mehr als einem Turn setzen *Code* und *Answers* über jeden Turn eine
+  Überschrift `## Datum Uhrzeit · Prompt`.
 - **Vorschau:** *Marked selection* (wenn ein Block markiert ist, dann
   vorgewählt; ohne Markierung bietet *Last mouse selection* an, was zuletzt
   mit der Maus in dieser Datei ausgewählt wurde — bis die Datei verlassen
@@ -887,7 +908,9 @@ eigener Weg: Die Leseansicht (Shift+F4) bleibt unverändert.
   einer gerenderten Markdown-Vorschau zählen die Zeilennummern die
   gerenderten Zeilen; *Whole file* kopiert den Markdown-Quelltext.
 - `Enter` kopiert, `Esc` bricht ab; Zeilen, Felder und Fußzeile sind
-  anklickbar. Der Footer bestätigt mit der Zahl der kopierten Zeilen.
+  anklickbar. Der Footer bestätigt, was kopiert wurde — im KI-Pane, woher der
+  Code stammt, z. B. *Copied 10 blocks from tool calls — the answers have no
+  code blocks (c: Answers)*, sonst die Zahl der Zeilen.
 
 #### Leseansicht (Shift+F4, Ctrl+B o)
 

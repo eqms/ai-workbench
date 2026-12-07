@@ -125,6 +125,9 @@ impl App {
                 if outcome.is_success() {
                     self.last_copy_time = Some(std::time::Instant::now());
                     self.copy_flash_lines = lines.len();
+                    // A note left by the Copy dialog or an export would
+                    // otherwise stand in for this line count.
+                    self.copy_flash_message = None;
                 }
                 self.handle_copy_outcome(outcome);
             }
@@ -156,6 +159,9 @@ impl App {
                 if outcome.is_success() {
                     self.last_copy_time = Some(std::time::Instant::now());
                     self.copy_flash_lines = lines.len();
+                    // A note left by the Copy dialog or an export would
+                    // otherwise stand in for this line count.
+                    self.copy_flash_message = None;
                 }
                 self.handle_copy_outcome(outcome);
             }

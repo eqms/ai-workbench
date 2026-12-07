@@ -11,9 +11,14 @@ pub(crate) const SAVED_FLASH_PREFIX: &str = "\u{1F4BE} ";
 
 /// A URL or path has to be read and maybe typed off, so it stays longer than
 /// the 2 s of an ordinary copy flash.
+/// Start of the Copy dialog's footer note ("Copied 3 answers, 40 lines").
+pub(crate) const COPIED_FLASH_PREFIX: &str = "Copied ";
+
 pub(crate) fn flash_hold_secs(message: Option<&str>) -> u64 {
     match message {
         Some(m) if m.starts_with(SERVED_FLASH_PREFIX) || m.starts_with(SAVED_FLASH_PREFIX) => 12,
+        // What the Copy dialog put on the clipboard: a sentence, not a count.
+        Some(m) if m.starts_with(COPIED_FLASH_PREFIX) => 5,
         _ => 2,
     }
 }

@@ -23,10 +23,99 @@ use std::path::Path;
 
 use crate::browser::html_escape;
 use crate::browser::pane_view::{
-    command_of, is_bare_glyph, match_command_records, page, shorten_home, split_command_blocks,
-    terminal_body, transcript_body, CommandBlock, CommandRecord, Entry, Transcript,
+    command_of, format_local_time, is_bare_glyph, match_command_records, page, shorten_home,
+    split_command_blocks, terminal_body, transcript_body, CommandBlock, CommandRecord, Entry,
+    Transcript,
 };
 use crate::config::DocumentConfig;
+
+/// Which part of an agent transcript the Copy dialog puts on the clipboard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CopyContent {
+    /// The fenced blocks of the answers and the code of the tool calls, each
+    /// as a Markdown code block; a tool call's block carries a caption.
+    #[default]
+    Code,
+    /// The agent's final answer of each turn, Markdown source — without
+    /// prompts, tool calls and the short notes it writes between them.
+    Answers,
+    /// Prompts quoted with `> `, answers, and one line per tool call.
+    Everything,
+}
+
+impl CopyContent {
+    pub const ALL: [CopyContent; 3] = [
+        CopyContent::Code,
+        CopyContent::Answers,
+        CopyContent::Everything,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            CopyContent::Code => "Code",
+            CopyContent::Answers => "Answers",
+            CopyContent::Everything => "Everything",
+        }
+    }
+
+    /// What the choice copies, for the dialog.
+    pub fn hint(self) -> &'static str {
+        match self {
+            CopyContent::Code => "code blocks + tool-call code",
+            CopyContent::Answers => "the final answer of each turn",
+            CopyContent::Everything => "prompts, answers, tool lines",
+        }
+    }
+
+    pub fn next(self) -> Self {
+        match self {
+            CopyContent::Code => CopyContent::Answers,
+            CopyContent::Answers => CopyContent::Everything,
+            CopyContent::Everything => CopyContent::Code,
+        }
+    }
+}
+
+/// Text for the clipboard and what went into it, for the footer.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CopyText {
+    pub text: String,
+    /// Code mode: fenced blocks taken from the answers.
+    pub answer_blocks: usize,
+    /// Code mode: blocks taken from tool calls.
+    pub tool_blocks: usize,
+    /// Answers mode: answers copied.
+    pub answers: usize,
+}
+
+/// A code block for the clipboard: an optional caption line above a fenced
+/// block with a language tag.
+#[derive(Debug, Clone, PartialEq)]
+struct CodeBlock {
+    caption: Option<String>,
+    lang: String,
+    body: String,
+}
+
+impl CodeBlock {
+    /// Markdown: caption, then the fence. The fence is one backtick longer
+    /// than any backtick run that starts a line of the body, so code that
+    /// contains a fence of its own cannot close the block early.
+    fn markdown(&self) -> String {
+        let longest = self
+            .body
+            .lines()
+            .map(|l| l.trim_start().chars().take_while(|&c| c == '`').count())
+            .max()
+            .unwrap_or(0);
+        let fence = "`".repeat(longest.max(2) + 1);
+        let block = format!("{fence}{}\n{}\n{fence}", self.lang, self.body);
+        match &self.caption {
+            Some(caption) => format!("{}\n{}", caption, block),
+            None => block,
+        }
+    }
+}
 
 /// One selectable part of the content.
 #[derive(Debug, Clone, PartialEq)]
@@ -255,20 +344,32 @@ impl ExportSource {
         matches!(self.content, Content::Transcript { .. })
     }
 
+    /// The chosen sections as plain text for the clipboard; see
+    /// [`ExportSource::copy_text`].
+    pub fn text(&self, include: &[bool], content: CopyContent) -> String {
+        self.copy_text(include, content).text
+    }
+
     /// The chosen sections as plain text for the clipboard: no HTML, no
-    /// times, no group headings.
+    /// group headings.
     ///
-    /// * Terminal — the lines as they stood in the pane, prompt included.
-    /// * Transcript — prompts quoted with `> `, answers as Markdown source,
-    ///   tool calls as one line each. With `code_only` only the code: the
-    ///   fenced blocks of the agent's answers and the code its tool calls
-    ///   carry (see [`tool_code`]), in order, separated by a blank line.
-    ///   Failed, rejected and interrupted tool calls are left out.
+    /// * Terminal — the lines as they stood in the pane, prompt included;
+    ///   `content` does not apply.
+    /// * Transcript, [`CopyContent::Everything`] — prompts quoted with `> `,
+    ///   answers as Markdown source, tool calls as one line each.
+    /// * Transcript, [`CopyContent::Code`] — the fenced blocks of the answers
+    ///   (fence and language kept) and the code of the tool calls, each as a
+    ///   Markdown code block with a caption naming the tool and what the call
+    ///   did. Failed, rejected and interrupted calls are left out.
+    /// * Transcript, [`CopyContent::Answers`] — the last answer of each turn:
+    ///   the notes an agent writes between its tool calls are left out.
     ///
-    /// Trailing blank lines are dropped; the result may be empty.
-    pub fn text(&self, include: &[bool], code_only: bool) -> String {
+    /// In the code and answers modes a turn gets a `## time · prompt` heading
+    /// when more than one turn contributes. Parts are separated by a blank
+    /// line; trailing blank lines are dropped; the result may be empty.
+    pub fn copy_text(&self, include: &[bool], content: CopyContent) -> CopyText {
         let chosen = (0..self.sections.len()).filter(|&i| include.get(i).copied().unwrap_or(false));
-        let mut parts: Vec<String> = Vec::new();
+        let mut out = CopyText::default();
         match &self.content {
             Content::Terminal { blocks } => {
                 // The blocks are consecutive screen lines: join them without
@@ -281,52 +382,105 @@ impl ExportSource {
                     lines.extend(block.prompt.as_deref().map(str::trim_end));
                     lines.extend(block.output.iter().map(|l| l.trim_end()));
                 }
-                parts.push(lines.join("\n"));
+                out.text = lines.join("\n");
             }
             Content::Transcript { entries, ranges } => {
+                let mut turns: Vec<(usize, Vec<String>)> = Vec::new();
                 for i in chosen {
+                    let mut parts: Vec<String> = Vec::new();
                     for entry in &entries[ranges[i].clone()] {
-                        if code_only {
-                            match entry {
-                                Entry::Assistant(text, _) => parts.extend(code_blocks(text)),
-                                // A failed, rejected or interrupted call never
-                                // ran as written: its code is not worth copying.
-                                // A call without a result yet (still running)
-                                // is kept.
+                        match (content, entry) {
+                            (CopyContent::Code, Entry::Assistant(text, _)) => {
+                                let blocks = fenced_blocks(text);
+                                out.answer_blocks += blocks.len();
+                                parts.extend(blocks.iter().map(CodeBlock::markdown));
+                            }
+                            // A failed, rejected or interrupted call never
+                            // ran as written: its code is not worth copying.
+                            // A call without a result yet (still running)
+                            // is kept.
+                            (
+                                CopyContent::Code,
                                 Entry::Tool {
+                                    name,
                                     input,
                                     is_error: false,
                                     ..
-                                } => parts.extend(tool_code(input)),
-                                _ => {}
+                                },
+                            ) => {
+                                let blocks = tool_blocks(name, input);
+                                out.tool_blocks += blocks.len();
+                                parts.extend(blocks.iter().map(CodeBlock::markdown));
                             }
-                            continue;
-                        }
-                        match entry {
-                            Entry::User(text, _) => parts.push(
+                            (CopyContent::Code, _) => {}
+                            // Taken after the loop: only the last answer.
+                            (CopyContent::Answers, _) => {}
+                            (CopyContent::Everything, Entry::User(text, _)) => parts.push(
                                 text.lines()
                                     .map(|l| format!("> {}", l).trim_end().to_string())
                                     .collect::<Vec<_>>()
                                     .join("\n"),
                             ),
-                            Entry::Assistant(text, _) => parts.push(text.trim_end().to_string()),
-                            Entry::Tool { name, hint, .. } => {
+                            (CopyContent::Everything, Entry::Assistant(text, _)) => {
+                                parts.push(text.trim_end().to_string())
+                            }
+                            (CopyContent::Everything, Entry::Tool { name, hint, .. }) => {
                                 parts.push(format!("[{}] {}", name, hint).trim_end().to_string())
                             }
-                            Entry::Summary(_) => {
+                            (CopyContent::Everything, Entry::Summary(_)) => {
                                 parts.push("[Summary of the earlier conversation]".to_string())
                             }
                         }
                     }
+                    if content == CopyContent::Answers {
+                        let last = entries[ranges[i].clone()]
+                            .iter()
+                            .rev()
+                            .find_map(|e| match e {
+                                Entry::Assistant(text, _) if !text.trim().is_empty() => Some(text),
+                                _ => None,
+                            });
+                        if let Some(text) = last {
+                            out.answers += 1;
+                            parts.push(text.trim_end().to_string());
+                        }
+                    }
+                    parts.retain(|p| !p.trim().is_empty());
+                    if !parts.is_empty() {
+                        turns.push((i, parts));
+                    }
                 }
+                let headings = content != CopyContent::Everything && turns.len() > 1;
+                let mut all: Vec<String> = Vec::new();
+                for (i, parts) in turns {
+                    if headings {
+                        all.push(self.turn_heading(i));
+                    }
+                    all.extend(parts);
+                }
+                out.text = all.join("\n\n");
             }
         }
-        let text = parts
-            .into_iter()
-            .filter(|p| !p.trim().is_empty())
-            .collect::<Vec<_>>()
-            .join("\n\n");
-        text.trim_end().to_string()
+        out.text = out.text.trim_end().to_string();
+        out
+    }
+
+    /// `## dd.mm.yyyy HH:MM · first line of the prompt` for section `i`.
+    fn turn_heading(&self, i: usize) -> String {
+        let section = &self.sections[i];
+        let mut label: String = section.label.chars().take(72).collect();
+        if section.label.chars().count() > 72 {
+            label.push('…');
+        }
+        let time: String = section
+            .at
+            .map(|at| format_local_time(at).chars().take(16).collect())
+            .unwrap_or_default();
+        if time.is_empty() {
+            format!("## {}", label)
+        } else {
+            format!("## {} · {}", time, label)
+        }
     }
 }
 
@@ -336,32 +490,151 @@ impl ExportSource {
 /// (`new_source`). Most of the code an agent shows in its pane is here, not
 /// in fenced blocks of its answers. Prompts, paths and patterns are skipped.
 pub fn tool_code(input: &str) -> Vec<String> {
-    const FIELDS: [&str; 5] = ["command", "code", "content", "new_string", "new_source"];
+    tool_blocks("", input).into_iter().map(|b| b.body).collect()
+}
+
+/// The code of a tool call as captioned code blocks (see [`tool_code`] for
+/// the fields). The caption names the tool (`**Bash**`, the last part of an
+/// MCP tool name) and what the call did: its `description`, else the file it
+/// wrote, else its `intent`. The language tag comes from the field (`bash`
+/// for a command), the script's `language`, or the file extension.
+fn tool_blocks(name: &str, input: &str) -> Vec<CodeBlock> {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(input) else {
         return Vec::new();
     };
-    let field = |v: &serde_json::Value, name: &str| -> Option<String> {
-        v.get(name)
+    let field = |v: &serde_json::Value, key: &str| -> Option<String> {
+        v.get(key)
             .and_then(|s| s.as_str())
             .map(|s| s.trim_end().to_string())
             .filter(|s| !s.trim().is_empty())
     };
-    let mut out: Vec<String> = FIELDS.iter().filter_map(|f| field(&value, f)).collect();
-    if let Some(edits) = value.get("edits").and_then(|e| e.as_array()) {
-        out.extend(edits.iter().filter_map(|e| field(e, "new_string")));
+    let path = field(&value, "file_path").or_else(|| field(&value, "notebook_path"));
+    let tool = name.rsplit("__").next().unwrap_or(name);
+    // The caption is Markdown: a description is taken as written (its own
+    // backticks stay balanced), a path is set as code so `_` in a file name
+    // is not read as emphasis.
+    let plain = |d: &str| {
+        d.lines()
+            .map(str::trim)
+            .find(|l| !l.is_empty())
+            .map(String::from)
+    };
+    let detail = field(&value, "description")
+        .and_then(|d| plain(&d))
+        .or_else(|| {
+            path.as_deref()
+                .map(|p| format!("`{}`", shorten_home(Path::new(p)).replace('`', "")))
+        })
+        .or_else(|| field(&value, "intent").and_then(|d| plain(&d)));
+    let caption = match (tool.is_empty(), detail) {
+        (true, _) => None,
+        (false, Some(detail)) => Some(format!("**{}** · {}", tool, detail)),
+        (false, None) => Some(format!("**{}**", tool)),
+    };
+    let path_lang = path.as_deref().map(lang_for_path).unwrap_or("").to_string();
+
+    let mut bodies: Vec<(String, String)> = Vec::new();
+    if let Some(body) = field(&value, "command") {
+        bodies.push((body, "bash".to_string()));
     }
-    out
+    if let Some(body) = field(&value, "code") {
+        let lang = field(&value, "language")
+            .map(|l| match l.to_ascii_lowercase().as_str() {
+                "shell" | "sh" => "bash".to_string(),
+                other => clean_lang(other),
+            })
+            .unwrap_or_default();
+        bodies.push((body, lang));
+    }
+    for key in ["content", "new_string", "new_source"] {
+        if let Some(body) = field(&value, key) {
+            bodies.push((body, path_lang.clone()));
+        }
+    }
+    if let Some(edits) = value.get("edits").and_then(|e| e.as_array()) {
+        for edit in edits {
+            if let Some(body) = field(edit, "new_string") {
+                bodies.push((body, path_lang.clone()));
+            }
+        }
+    }
+    bodies
+        .into_iter()
+        .map(|(body, lang)| CodeBlock {
+            caption: caption.clone(),
+            lang,
+            body,
+        })
+        .collect()
+}
+
+/// A language tag that is safe after a backtick fence: one word without a
+/// backtick (`~~~ a`b` is a valid info string, but not after ```` ``` ````).
+fn clean_lang(tag: &str) -> String {
+    if tag.contains('`') || tag.chars().any(char::is_whitespace) {
+        String::new()
+    } else {
+        tag.to_string()
+    }
+}
+
+/// Language tag for a code block, from a file's extension; empty when the
+/// extension is unknown, so no wrong highlighting is suggested.
+fn lang_for_path(path: &str) -> &'static str {
+    let ext = Path::new(path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    match ext.as_str() {
+        "rs" => "rust",
+        "py" => "python",
+        "js" | "mjs" | "cjs" => "javascript",
+        "ts" => "typescript",
+        "tsx" => "tsx",
+        "jsx" => "jsx",
+        "sh" | "bash" => "bash",
+        "fish" => "fish",
+        "zsh" => "zsh",
+        "md" => "markdown",
+        "yaml" | "yml" => "yaml",
+        "json" => "json",
+        "toml" => "toml",
+        "html" | "htm" => "html",
+        "css" => "css",
+        "scss" => "scss",
+        "xml" => "xml",
+        "sql" => "sql",
+        "go" => "go",
+        "swift" => "swift",
+        "c" | "h" => "c",
+        "cpp" | "cc" | "hpp" => "cpp",
+        "java" => "java",
+        "rb" => "ruby",
+        "php" => "php",
+        "ini" | "cfg" | "conf" => "ini",
+        _ => "",
+    }
 }
 
 /// The contents of the fenced code blocks (```` ``` ```` or `~~~`) in
-/// Markdown source, without the fence lines. A block closes at a fence of the
-/// same character that is at least as long as the opening one; a block left
-/// open runs to the end of the text. The opening fence's indentation (at most
-/// three spaces, as in CommonMark) is removed from the block's lines.
+/// Markdown source, without the fence lines; see [`fenced_blocks`].
 pub fn code_blocks(markdown: &str) -> Vec<String> {
+    fenced_blocks(markdown)
+        .into_iter()
+        .map(|b| b.body)
+        .collect()
+}
+
+/// The fenced code blocks in Markdown source, with the language of the
+/// opening fence's info string. A block closes at a fence of the same
+/// character that is at least as long as the opening one; a block left open
+/// runs to the end of the text. The opening fence's indentation (at most
+/// three spaces, as in CommonMark) is removed from the block's lines.
+fn fenced_blocks(markdown: &str) -> Vec<CodeBlock> {
     let mut blocks = Vec::new();
-    // (fence char, fence length, indent, collected lines)
-    let mut open: Option<(char, usize, usize, Vec<&str>)> = None;
+    // (fence char, fence length, indent, language, collected lines)
+    let mut open: Option<(char, usize, usize, String, Vec<&str>)> = None;
     for line in markdown.lines() {
         let indent = line.len() - line.trim_start_matches(' ').len();
         let rest = &line[indent..];
@@ -374,16 +647,22 @@ pub fn code_blocks(markdown: &str) -> Vec<String> {
         match open.as_mut() {
             None => {
                 if let Some((c, len)) = fence {
-                    open = Some((c, len, indent, Vec::new()));
+                    // `c` is ASCII, so `len` chars are `len` bytes.
+                    let lang = clean_lang(rest[len..].split_whitespace().next().unwrap_or(""));
+                    open = Some((c, len, indent, lang, Vec::new()));
                 }
             }
-            Some((c, len, open_indent, lines)) => {
+            Some((c, len, open_indent, lang, lines)) => {
                 let closes = fence.is_some_and(|(fc, flen)| {
                     // `fc` is ASCII, so `flen` chars are `flen` bytes.
                     fc == *c && flen >= *len && rest[flen..].trim().is_empty()
                 });
                 if closes {
-                    blocks.push(lines.join("\n"));
+                    blocks.push(CodeBlock {
+                        caption: None,
+                        lang: std::mem::take(lang),
+                        body: lines.join("\n"),
+                    });
                     open = None;
                 } else {
                     let strip = (line.len() - line.trim_start_matches(' ').len()).min(*open_indent);
@@ -392,10 +671,14 @@ pub fn code_blocks(markdown: &str) -> Vec<String> {
             }
         }
     }
-    if let Some((_, _, _, lines)) = open {
-        blocks.push(lines.join("\n"));
+    if let Some((_, _, _, lang, lines)) = open {
+        blocks.push(CodeBlock {
+            caption: None,
+            lang,
+            body: lines.join("\n"),
+        });
     }
-    blocks.retain(|b| !b.trim().is_empty());
+    blocks.retain(|b| !b.body.trim().is_empty());
     blocks
 }
 
@@ -587,10 +870,13 @@ mod tests {
         );
         assert!(!source.is_transcript());
         assert_eq!(
-            source.text(&[true, false, true], false),
+            source.text(&[true, false, true], CopyContent::Everything),
             "❯ ls      [ 10:00 ]\na\nb\n❯ pwd\n/srv"
         );
-        assert_eq!(source.text(&[false, false, false], false), "");
+        assert_eq!(
+            source.text(&[false, false, false], CopyContent::Everything),
+            ""
+        );
     }
 
     fn turns() -> ExportSource {
@@ -621,7 +907,7 @@ mod tests {
         let source = turns();
         assert!(source.is_transcript());
         assert_eq!(
-            source.text(&[true, false], false),
+            source.text(&[true, false], CopyContent::Everything),
             "> fix it\n> please\n\nHere:\n```rust\nfn a() {}\n```\nand\n~~~\nb\n~~~\n\n[Bash] cargo test"
         );
     }
@@ -629,8 +915,11 @@ mod tests {
     #[test]
     fn code_only_text_is_the_fenced_blocks_and_the_tool_code() {
         let source = turns();
-        assert_eq!(source.text(&[true, true], true), "fn a() {}\n\nb");
-        assert_eq!(source.text(&[false, true], true), "");
+        assert_eq!(
+            source.text(&[true, true], CopyContent::Code),
+            "```rust\nfn a() {}\n```\n\n```\nb\n```"
+        );
+        assert_eq!(source.text(&[false, true], CopyContent::Code), "");
     }
 
     #[test]
@@ -692,7 +981,10 @@ mod tests {
             places: vec![None; 4],
         };
         let source = ExportSource::transcript(transcript, "Agent session", "agent", None);
-        assert_eq!(source.text(&[true], true), "cargo test -q");
+        assert_eq!(
+            source.text(&[true], CopyContent::Code),
+            "**Bash**\n```bash\ncargo test -q\n```"
+        );
     }
 
     #[test]
@@ -719,9 +1011,14 @@ mod tests {
             places: vec![None; 5],
         };
         let source = ExportSource::transcript(transcript, "Agent session", "agent", None);
-        assert_eq!(source.text(&[true], true), "cargo test\n\ncargo build");
+        assert_eq!(
+            source.text(&[true], CopyContent::Code),
+            "**Bash**\n```bash\ncargo test\n```\n\n**Bash**\n```bash\ncargo build\n```"
+        );
         // Without the code filter every call still shows up as one line.
-        assert!(source.text(&[true], false).contains("[Bash] cargo tset"));
+        assert!(source
+            .text(&[true], CopyContent::Everything)
+            .contains("[Bash] cargo tset"));
     }
 
     #[test]
@@ -734,5 +1031,105 @@ mod tests {
         assert_eq!(code_blocks("text\n```sh\nls ü\n"), vec!["ls ü"]);
         assert_eq!(code_blocks("```\n\n```"), Vec::<String>::new());
         assert_eq!(code_blocks("no fences"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn code_blocks_carry_caption_language_and_a_safe_fence() {
+        let pretty = |v: serde_json::Value| serde_json::to_string_pretty(&v).unwrap();
+        let block = |name: &str, v: serde_json::Value| {
+            tool_blocks(name, &pretty(v))
+                .iter()
+                .map(CodeBlock::markdown)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            block(
+                "Bash",
+                serde_json::json!({"command": "ls -a", "description": "List files"})
+            ),
+            vec!["**Bash** · List files\n```bash\nls -a\n```"]
+        );
+        assert_eq!(
+            block(
+                "mcp__plugin_x__ctx_execute",
+                serde_json::json!({"language": "shell", "code": "cat a"})
+            ),
+            vec!["**ctx_execute**\n```bash\ncat a\n```"]
+        );
+        assert_eq!(
+            block(
+                "Write",
+                serde_json::json!({"file_path": "/tmp/x.py", "content": "print(1)\n"})
+            ),
+            vec!["**Write** · `/tmp/x.py`\n```python\nprint(1)\n```"]
+        );
+        // A description keeps its own Markdown; a bad language tag is dropped.
+        assert_eq!(
+            block(
+                "Bash",
+                serde_json::json!({"command": "cargo test -q", "description": "Run with `-q`"})
+            ),
+            vec!["**Bash** · Run with `-q`\n```bash\ncargo test -q\n```"]
+        );
+        assert_eq!(
+            fenced_blocks("~~~ a`b\nx\n~~~")[0].markdown(),
+            "```\nx\n```"
+        );
+        // Code that holds a fence of its own gets a longer one.
+        assert_eq!(
+            block(
+                "Write",
+                serde_json::json!({"file_path": "/tmp/r.txt", "content": "```\nx\n```"})
+            ),
+            vec!["**Write** · `/tmp/r.txt`\n````\n```\nx\n```\n````"]
+        );
+    }
+
+    #[test]
+    fn answers_mode_copies_only_the_answers_with_turn_headings() {
+        let source = turns();
+        let copied = source.copy_text(&[true, true], CopyContent::Answers);
+        assert_eq!(copied.answers, 2);
+        assert_eq!(
+            copied.text,
+            "## fix it\n\nHere:\n```rust\nfn a() {}\n```\nand\n~~~\nb\n~~~\n\n## more\n\nNo code here."
+        );
+        // One turn needs no heading.
+        assert_eq!(
+            source.text(&[false, true], CopyContent::Answers),
+            "No code here."
+        );
+    }
+
+    #[test]
+    fn answers_mode_takes_the_final_answer_not_the_notes_between_tool_calls() {
+        let transcript = Transcript {
+            entries: vec![
+                Entry::User("check it".into(), None),
+                Entry::Assistant("First I look at the file.".into(), None),
+                Entry::Tool {
+                    name: "Bash".into(),
+                    hint: "cat a".into(),
+                    input: "{\"command\": \"cat a\"}".into(),
+                    result: Some("x".into()),
+                    is_error: false,
+                },
+                Entry::Assistant("**Result:** all fine.".into(), None),
+            ],
+            places: vec![None; 4],
+        };
+        let source = ExportSource::transcript(transcript, "Agent session", "agent", None);
+        let copied = source.copy_text(&[true], CopyContent::Answers);
+        assert_eq!(copied.text, "**Result:** all fine.");
+        assert_eq!(copied.answers, 1);
+    }
+
+    #[test]
+    fn code_mode_counts_where_the_blocks_came_from() {
+        let source = turns();
+        let copied = source.copy_text(&[true, true], CopyContent::Code);
+        assert_eq!((copied.answer_blocks, copied.tool_blocks), (2, 0));
+        // Only the first turn has code, so no heading is needed.
+        assert!(!copied.text.contains("## "));
     }
 }

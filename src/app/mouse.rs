@@ -546,6 +546,7 @@ impl App {
                         SelectClick::Row(index) => self.export_select.click_row(index),
                         SelectClick::Fold(index) => self.export_select.click_fold(index),
                         SelectClick::Filter(filter) => self.export_select.set_filter(filter),
+                        SelectClick::Content(content) => self.export_select.set_content(content),
                         SelectClick::Theme(name) => self.change_reader_look(|r| r.set_theme(name)),
                         SelectClick::SizeDown => self.change_reader_look(|r| r.step_font_size(-1)),
                         SelectClick::SizeUp => self.change_reader_look(|r| r.step_font_size(1)),

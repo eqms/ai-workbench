@@ -306,10 +306,10 @@ impl App {
     /// (respawning the AI pane); Esc cancels without switching. In the startup
     /// launcher Space toggles "remember choice".
     pub(super) fn handle_export_select_key(&mut self, key: KeyEvent) {
-        // Copy mode has no page look; `c` switches "Code blocks only".
+        // Copy mode has no page look; `c` cycles code / answers / everything.
         if self.export_select.mode == crate::ui::export_select::SelectMode::Copy {
             if key.code == KeyCode::Char('c') {
-                return self.export_select.toggle_code_only();
+                return self.export_select.cycle_content();
             }
         } else {
             // Page look: stored in the settings, so it is changed on the app.
