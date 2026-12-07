@@ -228,6 +228,9 @@ Clipboard subprocess fallbacks need no crate: `xclip` → `xsel` →
 | `syntax.rs` | Syntect integration |
 | `drag_ghost.rs` | Drag & drop visual feedback |
 | `claude_startup.rs` | AI startup prefix dialog |
+| `export_select.rs` | Section selection of the reader view (Shift+F4); in copy mode the Copy dialog of the AI and Terminal panes |
+| `copy_button.rs` | `Copy` button in the top border of AI, Terminal and preview pane; the pane renderers return its area, `App::copy_buttons` keeps it for the mouse |
+| `copy_range.rs` | Copy dialog of the preview: marked block, visible lines, whole file, line range |
 
 **Browser module** (`src/browser/`): `opener.rs` (platform-specific file opening
 via open/xdg-open/start), `markdown.rs` (Markdown → styled HTML).

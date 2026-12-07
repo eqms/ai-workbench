@@ -46,6 +46,7 @@ pub const WORKBENCH_KEYS: &[WorkbenchKey] = &[
     wk("f12", "Help"),
     wk("shift-f2", "Open in external editor"),
     wk("shift-f4", "Reader view"),
+    wk("ctrl-f4", "Copy dialog"),
     wk("shift-f8", "Settings"),
     wk("shift-f9", "Copy last N lines"),
     wk("ctrl-f9", "Copy last N lines"),

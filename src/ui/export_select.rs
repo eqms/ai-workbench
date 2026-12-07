@@ -15,6 +15,11 @@
 //! Mouse: a click on a row does what Space does there; a click on a group's
 //! arrow folds it; the time options and the footer's Enter / Esc are
 //! clickable; a click outside cancels (nothing is lost by that).
+//!
+//! The same dialog serves the Copy button of the Terminal and AI panes
+//! ([`SelectMode::Copy`], Ctrl+F4): it is opened on its own path, puts plain
+//! text on the clipboard instead of opening a page, has no look row and, for
+//! an agent transcript, offers "Code blocks only" (`c`), on by default.
 
 use ratatui::{
     layout::{Constraint, Layout, Margin, Rect},
@@ -68,6 +73,16 @@ impl TimeFilter {
     }
 }
 
+/// What the dialog was opened for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SelectMode {
+    /// Reader view: build an HTML page and open it in the browser.
+    #[default]
+    Reader,
+    /// Copy button: put plain text on the clipboard.
+    Copy,
+}
+
 /// One line of the list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Row {
@@ -75,7 +90,10 @@ pub enum Row {
     Selection,
     Filter,
     /// Theme and text size of the page (remembered in the settings).
+    /// Reader mode only.
     Look,
+    /// "Code blocks only" — copy mode with an agent transcript only.
+    CodeOnly,
     Group(usize),
     Section(usize),
 }
@@ -122,6 +140,9 @@ fn contains(rect: Rect, x: u16, y: u16) -> bool {
 #[derive(Debug, Clone, Default)]
 pub struct ExportSelectState {
     pub visible: bool,
+    pub mode: SelectMode,
+    /// Copy mode: only the fenced code blocks of the agent's answers.
+    pub code_only: bool,
     /// The pane the content came from.
     pub pane: Option<PaneId>,
     pub source: Option<ExportSource>,
@@ -142,6 +163,18 @@ impl ExportSelectState {
     /// Open with everything chosen and every section ticked. With several
     /// groups only the newest is unfolded.
     pub fn open(&mut self, pane: PaneId, source: ExportSource, now: i64) {
+        self.open_as(SelectMode::Reader, pane, source, now);
+    }
+
+    /// Open for the Copy button. With a transcript "Code blocks only" starts
+    /// switched on: copying what the agent wrote is the common case.
+    pub fn open_copy(&mut self, pane: PaneId, source: ExportSource, now: i64) {
+        self.open_as(SelectMode::Copy, pane, source, now);
+    }
+
+    fn open_as(&mut self, mode: SelectMode, pane: PaneId, source: ExportSource, now: i64) {
+        self.mode = mode;
+        self.code_only = mode == SelectMode::Copy && source.is_transcript();
         let groups = source.groups.len();
         self.checked = vec![true; source.sections.len()];
         self.collapsed = (0..groups).map(|g| groups > 1 && g + 1 < groups).collect();
@@ -190,7 +223,14 @@ impl ExportSelectState {
     /// The list as shown: the two choices, the filter, then every group with
     /// visible sections, unfolded ones followed by their sections.
     pub fn rows(&self) -> Vec<Row> {
-        let mut rows = vec![Row::Everything, Row::Selection, Row::Filter, Row::Look];
+        let mut rows = vec![Row::Everything, Row::Selection, Row::Filter];
+        match self.mode {
+            SelectMode::Reader => rows.push(Row::Look),
+            SelectMode::Copy if self.source.as_ref().is_some_and(|s| s.is_transcript()) => {
+                rows.push(Row::CodeOnly)
+            }
+            SelectMode::Copy => {}
+        }
         let groups = self.source.as_ref().map_or(0, |s| s.groups.len());
         for g in 0..groups {
             let sections = self.group_sections(g);
@@ -259,6 +299,7 @@ impl ExportSelectState {
             Row::Filter => self.cycle_filter(),
             // The look lives in the settings; the app changes it.
             Row::Look => {}
+            Row::CodeOnly => self.code_only = !self.code_only,
             Row::Group(g) => {
                 let sections = self.group_sections(g);
                 let all = sections.iter().all(|&i| self.checked[i]);
@@ -284,6 +325,13 @@ impl ExportSelectState {
             }
         }
         self.everything = false;
+    }
+
+    /// `c` in copy mode: switch "Code blocks only" (transcripts only).
+    pub fn toggle_code_only(&mut self) {
+        if self.rows().contains(&Row::CodeOnly) {
+            self.code_only = !self.code_only;
+        }
     }
 
     pub fn cycle_filter(&mut self) {
@@ -438,7 +486,9 @@ pub fn render(frame: &mut Frame, area: Rect, state: &mut ExportSelectState, read
         popup_height,
     );
     frame.render_widget(Clear, popup_area);
-    let title = format!(" Export: {} ", source.title);
+    let copying = state.mode == SelectMode::Copy;
+    let verb = if copying { "Copy" } else { "Export" };
+    let title = format!(" {}: {} ", verb, source.title);
     frame.render_widget(
         Block::default()
             .borders(Borders::ALL)
@@ -495,7 +545,7 @@ pub fn render(frame: &mut Frame, area: Rect, state: &mut ExportSelectState, read
                 let on = state.everything == (*row == Row::Everything);
                 let (label, count) = if *row == Row::Everything {
                     (
-                        "Export everything".to_string(),
+                        format!("{} everything", verb),
                         format!("{} {}", total, source.unit),
                     )
                 } else {
@@ -503,7 +553,7 @@ pub fn render(frame: &mut Frame, area: Rect, state: &mut ExportSelectState, read
                         .filter(|&i| state.checked[i] && state.visible_section(i))
                         .count();
                     (
-                        "Export selection".to_string(),
+                        format!("{} selection", verb),
                         format!("{} of {}", ticked, total),
                     )
                 };
@@ -545,6 +595,17 @@ pub fn render(frame: &mut Frame, area: Rect, state: &mut ExportSelectState, read
                     Span::styled("   v theme · +/− size · remembered", dim),
                 ]);
                 spans
+            }
+            Row::CodeOnly => {
+                let (box_text, box_style) = mark(state.code_only, true);
+                vec![
+                    Span::styled(format!(" {} ", box_text), box_style),
+                    Span::styled(
+                        format!("{:<22}", "Code blocks only"),
+                        if state.code_only { accent } else { normal },
+                    ),
+                    Span::styled("c · only the ``` blocks of the agent's answers", dim),
+                ]
             }
             Row::Group(g) => {
                 let sections = state.group_sections(g);
@@ -658,6 +719,9 @@ pub fn render(frame: &mut Frame, area: Rect, state: &mut ExportSelectState, read
         Span::styled(" ←→ ", key),
         Span::raw(" Fold  "),
     ];
+    if rows.contains(&Row::CodeOnly) {
+        footer.extend([Span::styled(" c ", key), Span::raw(" Code  ")]);
+    }
     let width_of =
         |spans: &[Span]| -> u16 { spans.iter().map(|s| s.content.chars().count() as u16).sum() };
     let footer_area = chunks[2];
@@ -667,7 +731,7 @@ pub fn render(frame: &mut Frame, area: Rect, state: &mut ExportSelectState, read
         Rect::new(x, footer_area.y, w.min(end - x), 1)
     };
     let confirm_from = width_of(&footer);
-    let confirm_label = format!(" Export ({}) ", chosen);
+    let confirm_label = format!(" {} ({}) ", verb, chosen);
     footer.push(Span::styled(
         " Enter ",
         Style::default().bg(Color::Cyan).fg(Color::Black),
@@ -829,5 +893,85 @@ mod tests {
         );
         assert_eq!(state.hit_test(areas.list.x + 20, y), SelectClick::Row(4));
         assert_eq!(state.hit_test(0, 0), SelectClick::Outside);
+    }
+
+    #[test]
+    fn copy_mode_swaps_the_look_row_for_code_only_and_starts_with_it_on() {
+        let mut state = ExportSelectState::default();
+        state.open_copy(PaneId::Claude, source(), NOW);
+        assert_eq!(state.mode, SelectMode::Copy);
+        assert!(state.code_only);
+        assert_eq!(state.rows()[3], Row::CodeOnly);
+        assert!(!state.rows().contains(&Row::Look));
+        state.cursor = 3;
+        state.toggle_current();
+        assert!(!state.code_only);
+        state.toggle_code_only();
+        assert!(state.code_only);
+        // Reopening for the reader view brings the look row back.
+        state.open(PaneId::Claude, source(), NOW);
+        assert!(!state.code_only);
+        assert_eq!(state.rows()[3], Row::Look);
+    }
+
+    #[test]
+    fn copy_mode_on_screen_lines_has_no_code_only_row() {
+        let lines: Vec<String> = ["❯ ls", "a"].iter().map(|s| s.to_string()).collect();
+        let source = ExportSource::terminal(
+            &lines,
+            &[],
+            std::path::Path::new("/"),
+            "Terminal",
+            "terminal",
+            None,
+        );
+        let mut state = ExportSelectState::default();
+        state.open_copy(PaneId::Terminal, source, NOW);
+        assert!(!state.code_only);
+        assert_eq!(
+            &state.rows()[..3],
+            &[Row::Everything, Row::Selection, Row::Filter]
+        );
+        assert!(!state.rows().contains(&Row::CodeOnly));
+        state.toggle_code_only();
+        assert!(!state.code_only);
+    }
+
+    #[test]
+    fn copy_mode_renders_copy_labels_and_a_clickable_copy_button() {
+        let mut state = ExportSelectState::default();
+        state.open_copy(PaneId::Claude, source(), NOW);
+        let backend = TestBackend::new(100, 30);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let reader = ReaderConfig::default();
+        terminal
+            .draw(|f| render(f, f.area(), &mut state, &reader))
+            .unwrap();
+        let buffer = terminal.backend().buffer().clone();
+        let screen: String = (0..30)
+            .map(|y| {
+                (0..100)
+                    .map(|x| buffer[(x, y)].symbol().to_string())
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(screen.contains("Copy: Agent session"));
+        assert!(screen.contains("Copy everything"));
+        assert!(screen.contains("Code blocks only"));
+        assert!(!screen.contains("Look:"));
+        let areas = state.hit_areas.clone();
+        assert_eq!(areas.themes[0], Rect::default());
+        assert_eq!(
+            state.hit_test(areas.confirm.x, areas.confirm.y),
+            SelectClick::Confirm
+        );
+        // Row 3 is the code-only row: a click toggles it.
+        assert_eq!(
+            state.hit_test(areas.list.x + 5, areas.list.y + 3),
+            SelectClick::Row(3)
+        );
+        state.click_row(3);
+        assert!(!state.code_only);
     }
 }

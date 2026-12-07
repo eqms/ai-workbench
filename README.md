@@ -86,6 +86,7 @@ ai-workbench ollama-pi         # Pi via Ollama launch
 **Highlights:**
 - Full PTY emulation with 256-color support and configurable scrollback (`pty.scrollback_lines`, default 1000)
 - **Reader view (Shift+F4, `Ctrl+B o` in the Terminal)** - opens the content of the AI pane or the Terminal pane as a readable page in the browser: Claude Code sessions as rendered Markdown with collapsed tool calls, terminal scrollback as command/output blocks, a timestamp on every message and command, a selection dialog that exports everything or chosen turns/commands grouped by directory and git branch (with a time filter), a copy button on every block, and four themes plus text size that are remembered and also apply to the `o` preview of Markdown and source files
+- **Copy button (Ctrl+F4, `Ctrl+B y` in the Terminal)** - a `Copy` button in the top border of the AI pane, the Terminal and the preview opens a selection dialog and puts plain text on the clipboard: chosen turns or commands (in the AI pane only the code blocks of the answers by default), or in the preview the marked block, the visible lines, the whole file or a line range
 - Search & Replace (MC Edit style) with regex support
 - **Clickable inner apps** - the mouse reaches Claude Code and lazygit (buttons, panels, "Jump to bottom")
 - **Character-level mouse selection** - click and drag to select text, auto-copies to clipboard
@@ -136,6 +137,7 @@ cd ai-workbench && cargo build --release
 | Ctrl+X | Export Markdown/PDF (format chooser) |
 | Shift+F2 | Open in External Editor (context-aware) |
 | Shift+F4 | Reader view: pane content as a readable page in the browser (AI and Terminal pane; `Ctrl+B o` in the Terminal) |
+| Ctrl+F4 | Copy dialog, same as the **Copy** button in the pane's top border: plain text to the clipboard (AI pane, Terminal, Preview; `Ctrl+B y` in the Terminal) |
 | Ctrl+S | Selection mode (in Terminal/Preview) |
 | Ctrl+C | Copy selection to System Clipboard |
 | F11 | Universal Paste — inject system clipboard into active pane (XRDP / broken bracketed-paste workaround) |
@@ -304,6 +306,7 @@ ai-workbench ollama-pi         # Pi via Ollama launch
 **Highlights:**
 - Volle PTY-Emulation mit 256-Farben und einstellbarem Scrollback (`pty.scrollback_lines`, Standard 1000)
 - **Leseansicht (Shift+F4, im Terminal `Ctrl+B o`)** - öffnet den Inhalt des KI-Panes oder des Terminal-Panes als lesbare Seite im Browser: Claude-Code-Sitzungen als gerendertes Markdown mit eingeklappten Werkzeugaufrufen, den Terminal-Verlauf als Blöcke aus Befehl und Ausgabe, ein Zeitstempel an jeder Nachricht und jedem Befehl, ein Auswahldialog, der alles oder gezielt Wechsel/Befehle exportiert, gruppiert nach Verzeichnis und Git-Branch (mit Zeitfilter), eine Copy-Schaltfläche an jedem Block sowie vier Themes und Schriftgröße, die gespeichert werden und auch für die `o`-Vorschau von Markdown- und Quelltextdateien gelten
+- **Copy-Knopf (Ctrl+F4, im Terminal `Ctrl+B y`)** - ein `Copy`-Knopf oben rechts im Rahmen von KI-Pane, Terminal und Vorschau öffnet einen Auswahldialog und legt reinen Text in die Zwischenablage: gewählte Turns oder Befehle (im KI-Pane standardmäßig nur die Code-Blöcke der Antworten), in der Vorschau die Markierung, die sichtbaren Zeilen, die ganze Datei oder einen Zeilenbereich
 - Suchen & Ersetzen (MC Edit Stil) mit Regex-Unterstützung
 - **Zeichenweise Mausauswahl** - Klicken und Ziehen zum Markieren, kopiert automatisch ins Clipboard
 - Tastatur-Auswahlmodus (Ctrl+S) mit intelligentem Filtering
@@ -353,6 +356,7 @@ cd ai-workbench && cargo build --release
 | Ctrl+X | Markdown/PDF exportieren (Format-Auswahl) |
 | Shift+F2 | In externem Editor öffnen (kontextabhängig) |
 | Shift+F4 | Leseansicht: Pane-Inhalt als lesbare Seite im Browser (KI- und Terminal-Pane; im Terminal `Ctrl+B o`) |
+| Ctrl+F4 | Kopier-Dialog, wie der **Copy**-Knopf oben rechts im Pane-Rahmen: reiner Text in die Zwischenablage (KI-Pane, Terminal, Vorschau; im Terminal `Ctrl+B y`) |
 | Ctrl+S | Auswahlmodus (in Terminal/Vorschau) |
 | Ctrl+C | Auswahl in System-Clipboard kopieren |
 | F11 | Universal Paste — System-Clipboard in aktive Pane einfügen (Workaround für XRDP / defektes Bracketed-Paste-Forwarding) |

@@ -42,8 +42,9 @@ impl App {
         pane_view::find_claude_transcript(&home, pty.child_pid(), pty.launch_cwd())
     }
 
-    /// What `pane` can export, split into sections.
-    fn export_source(&self, pane: PaneId) -> Option<pane_export::ExportSource> {
+    /// What `pane` can export, split into sections. Also the source of the
+    /// Copy button of the Terminal and AI panes.
+    pub(super) fn export_source(&self, pane: PaneId) -> Option<pane_export::ExportSource> {
         let pty = self.terminals.get(&pane)?;
         match pane {
             PaneId::Terminal => Some(pane_export::ExportSource::terminal(
@@ -112,6 +113,10 @@ impl App {
     /// Enter in the export selection: build the page from the chosen
     /// sections and open it. With nothing chosen the dialog stays open.
     pub(super) fn confirm_export_select(&mut self) {
+        // The Copy button opens the same dialog in copy mode.
+        if self.export_select.mode == crate::ui::export_select::SelectMode::Copy {
+            return self.confirm_copy_select();
+        }
         let included = self.export_select.included();
         if !included.contains(&true)
             && self

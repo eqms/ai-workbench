@@ -113,8 +113,9 @@ impl App {
         } else {
             None
         };
+        self.copy_buttons.preview = None;
         if self.show_preview {
-            ui::preview::render(
+            self.copy_buttons.preview = ui::preview::render(
                 frame,
                 preview,
                 &mut self.preview,
@@ -125,9 +126,10 @@ impl App {
             );
         }
 
-        ui::terminal_pane::render(frame, claude, PaneId::Claude, self);
+        self.copy_buttons.claude = ui::terminal_pane::render(frame, claude, PaneId::Claude, self);
         ui::terminal_pane::render(frame, lazygit, PaneId::LazyGit, self);
-        ui::terminal_pane::render(frame, terminal, PaneId::Terminal, self);
+        self.copy_buttons.terminal =
+            ui::terminal_pane::render(frame, terminal, PaneId::Terminal, self);
 
         // Compute autosave flash state (2s duration after last autosave)
         let autosave_flash = self
@@ -263,6 +265,11 @@ impl App {
                 &mut self.export_select,
                 &self.config.document.reader,
             );
+        }
+
+        // Copy dialog of the preview pane
+        if self.copy_range.visible {
+            ui::copy_range::render(frame, area, &mut self.copy_range);
         }
 
         // Render drag ghost on top of everything

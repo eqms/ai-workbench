@@ -556,6 +556,13 @@ impl App {
                     return;
                 }
 
+                // Copy dialog of the preview pane: rows, line fields and the
+                // footer's Enter / Esc are clickable; a click outside cancels.
+                if self.copy_range.visible {
+                    self.handle_copy_range_click(x, y);
+                    return;
+                }
+
                 // Backend selection menu: rows, checkbox and the footer's
                 // Enter / Esc are clickable. A click outside cancels the F8
                 // menu; in the startup launcher it does nothing, because
@@ -693,6 +700,14 @@ impl App {
                 // actually focus it.
                 if let Some(target) = pane_at_position(&rects, x, y) {
                     self.active_pane = target;
+                }
+
+                // Copy button in a pane's top border. Before the scrollbar,
+                // border and PTY forwarding: the click must not reach the
+                // application inside the pane or start a selection.
+                if let Some(pane) = self.copy_button_at(x, y) {
+                    self.open_copy_dialog(pane);
+                    return;
                 }
 
                 // Check scrollbar click (before normal pane clicks)
@@ -1195,6 +1210,7 @@ impl App {
                     || self.permission_mode_dialog.visible
                     || self.backend_switch.visible
                     || self.export_select.visible
+                    || self.copy_range.visible
                     || self.claude_startup.visible
                     || self.wizard.visible
                     || self.menu.visible
@@ -1282,6 +1298,7 @@ impl App {
                     || self.permission_mode_dialog.visible
                     || self.backend_switch.visible
                     || self.export_select.visible
+                    || self.copy_range.visible
                     || self.claude_startup.visible
                     || self.wizard.visible
                     || self.menu.visible
@@ -1365,6 +1382,10 @@ impl App {
                     self.export_select.move_by(3);
                     return;
                 }
+                if self.copy_range.visible {
+                    self.copy_range.move_by(1);
+                    return;
+                }
 
                 // Block scroll for all other modals
                 if self.settings.visible
@@ -1373,6 +1394,7 @@ impl App {
                     || self.permission_mode_dialog.visible
                     || self.backend_switch.visible
                     || self.export_select.visible
+                    || self.copy_range.visible
                     || self.claude_startup.visible
                     || self.wizard.visible
                     || self.menu.visible
@@ -1444,6 +1466,10 @@ impl App {
                     self.export_select.move_by(-3);
                     return;
                 }
+                if self.copy_range.visible {
+                    self.copy_range.move_by(-1);
+                    return;
+                }
 
                 // Block scroll for all other modals
                 if self.settings.visible
@@ -1452,6 +1478,7 @@ impl App {
                     || self.permission_mode_dialog.visible
                     || self.backend_switch.visible
                     || self.export_select.visible
+                    || self.copy_range.visible
                     || self.claude_startup.visible
                     || self.wizard.visible
                     || self.menu.visible

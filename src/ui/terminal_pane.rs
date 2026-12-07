@@ -1,5 +1,6 @@
 use crate::app::App;
 use crate::types::PaneId;
+use crate::ui::copy_button;
 use ratatui::prelude::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
@@ -9,7 +10,31 @@ use ratatui::{
     Frame,
 };
 
-pub fn render(f: &mut Frame, area: Rect, pane_id: PaneId, app: &App) {
+/// Draw a PTY pane. Returns the area of its Copy button (Terminal and AI
+/// pane only), or `None` when the pane shows none.
+pub fn render(f: &mut Frame, area: Rect, pane_id: PaneId, app: &App) -> Option<Rect> {
+    render_pane(f, area, pane_id, app);
+    if !matches!(pane_id, PaneId::Claude | PaneId::Terminal) || area.width == 0 {
+        return None;
+    }
+    // Drawn last: the content and the scrollbar stay inside the border, so
+    // nothing paints over the top line afterwards.
+    let rect = copy_button::rect(area, copy_button::title_width(pane_title(pane_id, app)))?;
+    copy_button::render(f, rect, app.active_pane == pane_id);
+    Some(rect)
+}
+
+/// The title in the pane's top border.
+fn pane_title(pane_id: PaneId, app: &App) -> &'static str {
+    match pane_id {
+        PaneId::Claude => app.backend.pane_title(),
+        PaneId::LazyGit => " LazyGit ",
+        PaneId::Terminal => " Terminal ",
+        _ => " Unknown ",
+    }
+}
+
+fn render_pane(f: &mut Frame, area: Rect, pane_id: PaneId, app: &App) {
     // Guard: skip rendering for zero-area panes (hidden panes default to 0x0)
     if area.width == 0 || area.height == 0 {
         return;
@@ -18,12 +43,7 @@ pub fn render(f: &mut Frame, area: Rect, pane_id: PaneId, app: &App) {
     // Clear area before rendering to prevent stale content from previous frames
     f.render_widget(ratatui::widgets::Clear, area);
 
-    let title = match pane_id {
-        PaneId::Claude => app.backend.pane_title(),
-        PaneId::LazyGit => " LazyGit ",
-        PaneId::Terminal => " Terminal ",
-        _ => " Unknown ",
-    };
+    let title = pane_title(pane_id, app);
 
     let is_focused = app.active_pane == pane_id;
 

@@ -306,17 +306,24 @@ impl App {
     /// (respawning the AI pane); Esc cancels without switching. In the startup
     /// launcher Space toggles "remember choice".
     pub(super) fn handle_export_select_key(&mut self, key: KeyEvent) {
-        // Page look: stored in the settings, so it is changed on the app.
-        match key.code {
-            KeyCode::Char('v') => return self.change_reader_look(|r| r.cycle_theme()),
-            KeyCode::Char('+') | KeyCode::Char('=') => {
-                return self.change_reader_look(|r| r.step_font_size(1))
+        // Copy mode has no page look; `c` switches "Code blocks only".
+        if self.export_select.mode == crate::ui::export_select::SelectMode::Copy {
+            if key.code == KeyCode::Char('c') {
+                return self.export_select.toggle_code_only();
             }
-            KeyCode::Char('-') => return self.change_reader_look(|r| r.step_font_size(-1)),
-            KeyCode::Char(' ') if self.export_select.on_look_row() => {
-                return self.change_reader_look(|r| r.cycle_theme())
+        } else {
+            // Page look: stored in the settings, so it is changed on the app.
+            match key.code {
+                KeyCode::Char('v') => return self.change_reader_look(|r| r.cycle_theme()),
+                KeyCode::Char('+') | KeyCode::Char('=') => {
+                    return self.change_reader_look(|r| r.step_font_size(1))
+                }
+                KeyCode::Char('-') => return self.change_reader_look(|r| r.step_font_size(-1)),
+                KeyCode::Char(' ') if self.export_select.on_look_row() => {
+                    return self.change_reader_look(|r| r.cycle_theme())
+                }
+                _ => {}
             }
-            _ => {}
         }
         let state = &mut self.export_select;
         match key.code {

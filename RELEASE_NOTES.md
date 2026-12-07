@@ -1,5 +1,25 @@
 # Release Notes
 
+## Version 1.25.0 (07.12.2026)
+
+A Copy button in the AI pane, the Terminal and the preview puts what you see on the clipboard as plain text, in a few clicks.
+
+### Added
+
+- **[ADD] Copy button in the pane border.** The AI pane, the Terminal and the
+  preview show `Copy` on the right of their top border. A click opens a
+  dialog that copies plain text — no formatting, no timestamps. Also on
+  `Ctrl+F4`, and on `Ctrl+B y` in the Terminal pane. The reader view
+  (Shift+F4) stays as it was.
+- **[ADD] AI pane and Terminal: copy chosen turns or commands.** The dialog
+  lists the same groups and sections as the reader view, with the time
+  filter. In the AI pane **Code blocks only** (`c`) is on by default and
+  copies just the fenced code blocks of the agent's answers; switched off,
+  prompts, answers (Markdown source) and one line per tool call are copied.
+- **[ADD] Preview: copy the marked block, the visible lines, the whole file or
+  a line range.** The line fields are prefilled with the visible range and
+  take digits directly.
+
 ## Version 1.24.1 (04.12.2026)
 
 Release builds for Windows compile again, so 1.23.0 and 1.24.0 finally reach GitHub Releases, self-update and Homebrew.

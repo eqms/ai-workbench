@@ -104,6 +104,12 @@ impl App {
             return;
         }
 
+        // Copy dialog of the preview pane.
+        if self.copy_range.visible {
+            self.handle_copy_range_key(key);
+            return;
+        }
+
         // Terminal-pane passthrough (tmux-style prefix). When the User Terminal
         // is focused and a prefix is configured, keys go straight to the PTY so
         // TUI apps (nano, mc, vim) work; Workbench commands are reached via the
@@ -433,6 +439,7 @@ impl App {
             }
             KeyCode::Char('c') => self.copy_last_command_output(),
             KeyCode::Char('o') => self.open_reader_view_dialog(),
+            KeyCode::Char('y') => self.open_copy_dialog(self.active_pane),
             // Unknown command (incl. Esc) — already disarmed, ignore.
             _ => {}
         }

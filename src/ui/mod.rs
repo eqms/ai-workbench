@@ -3,6 +3,8 @@ pub mod agent_startup;
 pub mod backend_switch;
 pub mod boot_screen;
 pub mod claude_startup;
+pub mod copy_button;
+pub mod copy_range;
 pub mod dialog;
 pub mod drag_ghost;
 pub mod export_select;

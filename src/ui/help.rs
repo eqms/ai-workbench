@@ -651,6 +651,10 @@ fn help_content() -> Vec<Line<'static>> {
             Span::styled("  Shift+F4     ", Style::default().fg(Color::Cyan)),
             Span::raw("Reader view in browser (AI pane: session, Terminal: scrollback)"),
         ]),
+        Line::from(vec![
+            Span::styled("  Ctrl+F4      ", Style::default().fg(Color::Cyan)),
+            Span::raw("Copy dialog = Copy button (AI pane, Preview; Terminal: Ctrl+B y)"),
+        ]),
         Line::from(""),
         Line::from(Span::styled(
             "  User Terminal (F6) — Prefix Key (Ctrl+B):",
@@ -663,7 +667,9 @@ fn help_content() -> Vec<Line<'static>> {
         ]),
         Line::from(vec![
             Span::styled("  Ctrl+B ?     ", Style::default().fg(Color::Cyan)),
-            Span::raw("Help  ·  Ctrl+B s Select  ·  Ctrl+B c Copy  ·  Ctrl+B o Reader view"),
+            Span::raw(
+                "Help  ·  s Select  ·  c Copy output  ·  y Copy dialog  ·  o Reader view",
+            ),
         ]),
         Line::from(vec![
             Span::styled("  Ctrl+B Ctrl+B", Style::default().fg(Color::Cyan)),

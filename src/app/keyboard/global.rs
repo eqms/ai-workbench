@@ -1,5 +1,6 @@
 //! Global keyboard shortcuts that fire regardless of which pane is active —
 //! help (F12), about (F10), F7 ~/.claude jump, Shift+F4 reader view,
+//! Ctrl+F4 copy dialog,
 //! F9 copy-N-lines / file-menu,
 //! F11 universal paste, Ctrl+P/O/X pickers, Shift+F2 external editor,
 //! F8 settings, Ctrl+Shift+W wizard. Returns true when the key was consumed
@@ -42,6 +43,21 @@ impl App {
                     self.file_browser.load_directory();
                     self.active_pane = PaneId::FileBrowser;
                 }
+            }
+            return true;
+        }
+
+        // Ctrl+F4: copy dialog of the active pane (the Copy button's key).
+        // Ahead of the plain F4 focus switch, like Shift+F4.
+        if key.code == KeyCode::F(4)
+            && key.modifiers.contains(KeyModifiers::CONTROL)
+            && !key.modifiers.contains(KeyModifiers::SHIFT)
+        {
+            if matches!(
+                self.active_pane,
+                PaneId::Claude | PaneId::Terminal | PaneId::Preview
+            ) {
+                self.open_copy_dialog(self.active_pane);
             }
             return true;
         }

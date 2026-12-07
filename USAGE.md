@@ -32,6 +32,7 @@
 | F9 | File Menu (File Browser) / Copy last command block (Terminal) or last N lines (Claude, LazyGit) |
 | Shift+F9 | Copy last N lines with interactive count input (Terminal panes) |
 | Shift+F4 | Reader view: open the pane content as a readable page in the browser (AI pane and Terminal pane) |
+| Ctrl+F4 | Copy dialog (same as the **Copy** button in the pane's top border): plain text to the clipboard (AI pane, Preview; in the Terminal pane `Ctrl+B y`) |
 
 In a backend startup screen, `Tab` / `Shift+Tab` changes the section, arrow keys change the selected option, and text can be entered directly in Model or Agent sections. `Enter` starts with the displayed selections; `Esc` starts with configured defaults. Claude's startup screen can be switched off in Settings → General → *Show Claude Start Dialog*: Claude then starts straight away with the values last confirmed there with `Enter` for the project it was launched in.
 
@@ -157,6 +158,28 @@ Note: `Ctrl+C` and `Ctrl+X` without an active selection operate on the current l
 
 **Mouse-wheel scrolling:** When the inner application has mouse tracking enabled (Claude Code fullscreen renderer, LazyGit), wheel events are forwarded to the application so it scrolls its own view. On the alternate screen without mouse tracking (e.g. `less`, `vim`), arrow keys are sent instead. Otherwise (plain shell) the wheel scrolls the local scrollback buffer as before. `Shift+PgUp/PgDn` always scrolls the local scrollback.
 
+#### Copy Button (Ctrl+F4, Ctrl+B y)
+
+The AI pane, the Terminal and the preview carry a **Copy** button on the right
+of their top border. A click (or `Ctrl+F4`; in the Terminal pane `Ctrl+B y`,
+since its keys go to the shell) opens a dialog that puts **plain text** on the
+clipboard — no formatting, no timestamps. It is a path of its own: the reader
+view (Shift+F4) is unchanged.
+
+- **AI pane and Terminal:** the same list as the reader view — everything or
+  chosen turns/commands, grouped, with the time filter. In the AI pane
+  **Code blocks only** (`c`) is switched on: only the fenced code blocks of the
+  agent's answers are copied. Switched off, prompts come quoted with `> `,
+  answers as Markdown source and tool calls as one line each. In the Terminal
+  the command blocks are copied as they stood in the pane.
+- **Preview:** *Marked selection* (when a block is marked, then preselected),
+  *Visible lines*, *Whole file* or *Lines from–to*. Typing digits fills the
+  line fields, `Tab` or `←`/`→` switches between them. In a rendered Markdown
+  preview the line numbers count the rendered lines; *Whole file* copies the
+  Markdown source.
+- `Enter` copies, `Esc` cancels; rows, fields and the footer are clickable.
+  The footer confirms with the number of lines copied.
+
 #### Reader View (Shift+F4, Ctrl+B o)
 
 Terminal output and agent answers are hard to read inside a narrow pane. The
@@ -238,6 +261,7 @@ In the **User Terminal pane (F6)** all keys — including **F1–F12** and **Ctr
 | Ctrl+B s | Start terminal selection |
 | Ctrl+B c | Copy last command output |
 | Ctrl+B o | Reader view of the terminal content in the browser |
+| Ctrl+B y | Copy dialog (same as the Copy button) |
 | Ctrl+B Ctrl+B | Send a literal Ctrl+B to the terminal |
 | Ctrl+Q | Quit Workbench (always reserved, never passed through) |
 
@@ -700,6 +724,7 @@ Please attach the file when reporting a problem.
 | F9 | Datei-Menü (Dateibrowser) / Letzten Kommando-Block (Terminal) bzw. letzte N Zeilen (Claude, LazyGit) kopieren |
 | Shift+F9 | Letzte N Zeilen mit interaktiver Eingabe kopieren (Terminal-Bereiche) |
 | Shift+F4 | Leseansicht: Pane-Inhalt als lesbare Seite im Browser öffnen (KI-Pane und Terminal-Pane) |
+| Ctrl+F4 | Kopier-Dialog (wie der **Copy**-Knopf oben rechts im Pane-Rahmen): reiner Text in die Zwischenablage (KI-Pane, Vorschau; im Terminal-Pane `Ctrl+B y`) |
 | F10 | Über |
 | F12 | Hilfe |
 | Esc | Dialoge/Hilfe schließen |
@@ -831,6 +856,29 @@ gefetcht, solange `git.auto_fetch` nicht gesetzt ist.
 
 **Mausrad-Scrollen:** Hat die innere Anwendung Mouse-Tracking aktiviert (Claude Code Fullscreen-Renderer, LazyGit), werden Wheel-Events an die Anwendung weitergeleitet, die dann selbst scrollt. Im Alternate Screen ohne Mouse-Tracking (z. B. `less`, `vim`) werden stattdessen Pfeiltasten gesendet. Andernfalls (normale Shell) scrollt das Mausrad wie bisher den lokalen Scrollback-Puffer. `Shift+PgUp/PgDn` scrollt immer den lokalen Scrollback.
 
+#### Copy-Knopf (Ctrl+F4, Ctrl+B y)
+
+KI-Pane, Terminal und Vorschau haben rechts in ihrem oberen Rahmen einen
+**Copy**-Knopf. Ein Klick (oder `Ctrl+F4`; im Terminal-Pane `Ctrl+B y`, weil
+dessen Tasten an die Shell gehen) öffnet einen Dialog, der **reinen Text** in
+die Zwischenablage legt — ohne Formatierung, ohne Zeitstempel. Das ist ein
+eigener Weg: Die Leseansicht (Shift+F4) bleibt unverändert.
+
+- **KI-Pane und Terminal:** dieselbe Liste wie in der Leseansicht — alles oder
+  gewählte Turns/Befehle, gruppiert, mit Zeitfilter. Im KI-Pane ist
+  **Code blocks only** (`c`) eingeschaltet: Kopiert werden nur die
+  Code-Blöcke aus den Antworten des Agenten. Ausgeschaltet kommen Prompts
+  mit `> ` zitiert, Antworten als Markdown-Quelltext und Werkzeugaufrufe als
+  je eine Zeile. Im Terminal werden die Befehlsblöcke so kopiert, wie sie im
+  Pane standen.
+- **Vorschau:** *Marked selection* (wenn ein Block markiert ist, dann
+  vorgewählt), *Visible lines*, *Whole file* oder *Lines* von–bis. Ziffern
+  füllen die Zeilenfelder, `Tab` oder `←`/`→` wechselt zwischen ihnen. In
+  einer gerenderten Markdown-Vorschau zählen die Zeilennummern die
+  gerenderten Zeilen; *Whole file* kopiert den Markdown-Quelltext.
+- `Enter` kopiert, `Esc` bricht ab; Zeilen, Felder und Fußzeile sind
+  anklickbar. Der Footer bestätigt mit der Zahl der kopierten Zeilen.
+
 #### Leseansicht (Shift+F4, Ctrl+B o)
 
 Terminal-Ausgaben und Antworten des Agenten sind in einem schmalen Pane
@@ -915,6 +963,7 @@ Im **Benutzer-Terminal-Bereich (F6)** gehen alle Tasten — inklusive **F1–F12
 | Ctrl+B s | Terminal-Auswahl starten |
 | Ctrl+B c | Letzte Kommando-Ausgabe kopieren |
 | Ctrl+B o | Leseansicht des Terminal-Inhalts im Browser |
+| Ctrl+B y | Kopier-Dialog (wie der Copy-Knopf) |
 | Ctrl+B Ctrl+B | Ein literales Ctrl+B an das Terminal senden |
 | Ctrl+Q | Workbench beenden (immer reserviert, wird nie durchgereicht) |
 

@@ -248,6 +248,120 @@ impl ExportSource {
         }
         page(doc, self.title, &meta, self.note, &body)
     }
+
+    /// Whether the content is an agent transcript (turns), as opposed to
+    /// screen lines. Only a transcript can be narrowed to its code blocks.
+    pub fn is_transcript(&self) -> bool {
+        matches!(self.content, Content::Transcript { .. })
+    }
+
+    /// The chosen sections as plain text for the clipboard: no HTML, no
+    /// times, no group headings.
+    ///
+    /// * Terminal — the lines as they stood in the pane, prompt included.
+    /// * Transcript — prompts quoted with `> `, answers as Markdown source,
+    ///   tool calls as one line each. With `code_only` only the fenced code
+    ///   blocks of the agent's answers, separated by a blank line.
+    ///
+    /// Trailing blank lines are dropped; the result may be empty.
+    pub fn text(&self, include: &[bool], code_only: bool) -> String {
+        let chosen = (0..self.sections.len()).filter(|&i| include.get(i).copied().unwrap_or(false));
+        let mut parts: Vec<String> = Vec::new();
+        match &self.content {
+            Content::Terminal { blocks } => {
+                // The blocks are consecutive screen lines: join them without
+                // extra separators so the text reads as it did in the pane.
+                let mut lines: Vec<&str> = Vec::new();
+                for i in chosen {
+                    let block = &blocks[i];
+                    // Trailing blanks are screen padding (a right prompt
+                    // pads the line up to its clock), not content.
+                    lines.extend(block.prompt.as_deref().map(str::trim_end));
+                    lines.extend(block.output.iter().map(|l| l.trim_end()));
+                }
+                parts.push(lines.join("\n"));
+            }
+            Content::Transcript { entries, ranges } => {
+                for i in chosen {
+                    for entry in &entries[ranges[i].clone()] {
+                        if code_only {
+                            if let Entry::Assistant(text, _) = entry {
+                                parts.extend(code_blocks(text));
+                            }
+                            continue;
+                        }
+                        match entry {
+                            Entry::User(text, _) => parts.push(
+                                text.lines()
+                                    .map(|l| format!("> {}", l).trim_end().to_string())
+                                    .collect::<Vec<_>>()
+                                    .join("\n"),
+                            ),
+                            Entry::Assistant(text, _) => parts.push(text.trim_end().to_string()),
+                            Entry::Tool { name, hint, .. } => {
+                                parts.push(format!("[{}] {}", name, hint).trim_end().to_string())
+                            }
+                            Entry::Summary(_) => {
+                                parts.push("[Summary of the earlier conversation]".to_string())
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let text = parts
+            .into_iter()
+            .filter(|p| !p.trim().is_empty())
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        text.trim_end().to_string()
+    }
+}
+
+/// The contents of the fenced code blocks (```` ``` ```` or `~~~`) in
+/// Markdown source, without the fence lines. A block closes at a fence of the
+/// same character that is at least as long as the opening one; a block left
+/// open runs to the end of the text. The opening fence's indentation (at most
+/// three spaces, as in CommonMark) is removed from the block's lines.
+pub fn code_blocks(markdown: &str) -> Vec<String> {
+    let mut blocks = Vec::new();
+    // (fence char, fence length, indent, collected lines)
+    let mut open: Option<(char, usize, usize, Vec<&str>)> = None;
+    for line in markdown.lines() {
+        let indent = line.len() - line.trim_start_matches(' ').len();
+        let rest = &line[indent..];
+        let fence = rest
+            .chars()
+            .next()
+            .filter(|c| *c == '`' || *c == '~')
+            .map(|c| (c, rest.chars().take_while(|&x| x == c).count()))
+            .filter(|&(_, len)| len >= 3 && indent <= 3);
+        match open.as_mut() {
+            None => {
+                if let Some((c, len)) = fence {
+                    open = Some((c, len, indent, Vec::new()));
+                }
+            }
+            Some((c, len, open_indent, lines)) => {
+                let closes = fence.is_some_and(|(fc, flen)| {
+                    // `fc` is ASCII, so `flen` chars are `flen` bytes.
+                    fc == *c && flen >= *len && rest[flen..].trim().is_empty()
+                });
+                if closes {
+                    blocks.push(lines.join("\n"));
+                    open = None;
+                } else {
+                    let strip = (line.len() - line.trim_start_matches(' ').len()).min(*open_indent);
+                    lines.push(&line[strip..]);
+                }
+            }
+        }
+    }
+    if let Some((_, _, _, lines)) = open {
+        blocks.push(lines.join("\n"));
+    }
+    blocks.retain(|b| !b.trim().is_empty());
+    blocks
 }
 
 /// Dialog line for a command block: the command without the prompt glyph,
@@ -416,5 +530,83 @@ mod tests {
         );
         let html = source.page(&[false], &DocumentConfig::default());
         assert!(html.contains("Nothing was selected."));
+    }
+
+    #[test]
+    fn terminal_text_keeps_the_pane_lines_of_the_chosen_blocks() {
+        let source = ExportSource::terminal(
+            &lines(&[
+                "❯ ls      [ 10:00 ]",
+                "a  ",
+                "b",
+                "❯ make",
+                "ok",
+                "❯ pwd",
+                "/srv",
+            ]),
+            &[],
+            Path::new("/"),
+            "Terminal",
+            "terminal",
+            None,
+        );
+        assert!(!source.is_transcript());
+        assert_eq!(
+            source.text(&[true, false, true], false),
+            "❯ ls      [ 10:00 ]\na\nb\n❯ pwd\n/srv"
+        );
+        assert_eq!(source.text(&[false, false, false], false), "");
+    }
+
+    fn turns() -> ExportSource {
+        let transcript = Transcript {
+            entries: vec![
+                Entry::User("fix it\nplease".into(), None),
+                Entry::Assistant(
+                    "Here:\n```rust\nfn a() {}\n```\nand\n~~~\nb\n~~~".into(),
+                    None,
+                ),
+                Entry::Tool {
+                    name: "Bash".into(),
+                    hint: "cargo test".into(),
+                    input: String::new(),
+                    result: None,
+                    is_error: false,
+                },
+                Entry::User("more".into(), None),
+                Entry::Assistant("No code here.".into(), None),
+            ],
+            places: vec![None; 5],
+        };
+        ExportSource::transcript(transcript, "Agent session", "agent", None)
+    }
+
+    #[test]
+    fn transcript_text_quotes_prompts_and_keeps_markdown_source() {
+        let source = turns();
+        assert!(source.is_transcript());
+        assert_eq!(
+            source.text(&[true, false], false),
+            "> fix it\n> please\n\nHere:\n```rust\nfn a() {}\n```\nand\n~~~\nb\n~~~\n\n[Bash] cargo test"
+        );
+    }
+
+    #[test]
+    fn code_only_text_is_just_the_fenced_blocks() {
+        let source = turns();
+        assert_eq!(source.text(&[true, true], true), "fn a() {}\n\nb");
+        assert_eq!(source.text(&[false, true], true), "");
+    }
+
+    #[test]
+    fn code_blocks_handles_long_fences_indent_and_open_blocks() {
+        assert_eq!(
+            code_blocks("````md\n```\ninner\n```\n````\n"),
+            vec!["```\ninner\n```"]
+        );
+        assert_eq!(code_blocks("  ```\n    x\n  y\n  ```"), vec!["  x\ny"]);
+        assert_eq!(code_blocks("text\n```sh\nls ü\n"), vec!["ls ü"]);
+        assert_eq!(code_blocks("```\n\n```"), Vec::<String>::new());
+        assert_eq!(code_blocks("no fences"), Vec::<String>::new());
     }
 }

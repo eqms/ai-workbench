@@ -72,6 +72,7 @@ impl App {
             || self.permission_mode_dialog.visible
             || self.backend_switch.visible
             || self.export_select.visible
+            || self.copy_range.visible
             || self.wizard.visible
             || self.settings.visible
             || self.update_state.show_dialog

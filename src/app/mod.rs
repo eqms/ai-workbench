@@ -1,4 +1,5 @@
 mod clipboard;
+mod copy_dialog;
 mod daily_claude;
 mod dependency_check;
 mod drawing;
@@ -49,6 +50,14 @@ pub(crate) struct LayoutRects {
     pub lazygit: Rect,
     pub terminal: Rect,
     pub footer: Rect,
+}
+
+/// Where the Copy buttons were drawn in the last frame (`None`: not shown).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct CopyButtons {
+    pub claude: Option<Rect>,
+    pub terminal: Option<Rect>,
+    pub preview: Option<Rect>,
 }
 
 /// Saved pane visibility state for preview maximize/restore
@@ -119,6 +128,10 @@ pub struct App {
     pub backend_switch: ui::backend_switch::BackendSwitchState,
     /// Export selection of the reader view (Shift+F4, `Ctrl+B o`).
     pub export_select: ui::export_select::ExportSelectState,
+    /// Copy dialog of the preview pane (Copy button, Ctrl+F4).
+    pub copy_range: ui::copy_range::CopyRangeState,
+    /// Copy buttons as drawn in the last frame, for the mouse handler.
+    pub copy_buttons: CopyButtons,
     // Selected Claude permission mode
     pub claude_permission_mode: ClaudePermissionMode,
     // Whether Claude PTY is pending (waiting for permission mode selection)
@@ -385,6 +398,8 @@ impl App {
             agent_startup,
             backend_switch,
             export_select: Default::default(),
+            copy_range: Default::default(),
+            copy_buttons: Default::default(),
             claude_permission_mode,
             claude_pty_pending,
             program_status_source: None,

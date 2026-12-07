@@ -134,6 +134,11 @@ pub struct PreviewState {
     // Cached horizontal scrollbar area from last render (for accurate mouse hit testing)
     pub cached_h_scrollbar_area: Option<Rect>,
 
+    // First visible line and number of visible lines from the last render
+    // (the Copy dialog's "visible lines"). Edit mode scrolls by its own
+    // offset, so this is the only place that knows what is on screen.
+    pub cached_visible_rows: (usize, usize),
+
     // True only when `content` holds the file's complete text. A placeholder
     // (binary, too large, special file) must never reach the editor — saving
     // it would overwrite the file with the placeholder text.
@@ -160,6 +165,7 @@ impl Default for PreviewState {
             selection_start: None,
             last_modified: None,
             cached_h_scrollbar_area: None,
+            cached_visible_rows: (0, 0),
             editable: false,
         }
     }
@@ -875,7 +881,37 @@ fn render_gutter(
     f.render_widget(gutter_paragraph, gutter_area);
 }
 
+/// Draw the preview pane. Returns the area of its Copy button, or `None`
+/// when the pane is too small to show one.
 pub fn render(
+    f: &mut Frame,
+    area: Rect,
+    state: &mut PreviewState,
+    is_focused: bool,
+    selection_range: Option<(usize, usize)>,
+    char_selection: Option<((usize, usize), (usize, usize))>,
+    autosave: bool,
+) -> Option<Rect> {
+    render_preview(
+        f,
+        area,
+        state,
+        is_focused,
+        selection_range,
+        char_selection,
+        autosave,
+    );
+    if area.width == 0 || area.height == 0 {
+        return None;
+    }
+    // Same title text as the border: " {title} ".
+    let title_width = crate::ui::copy_button::title_width(&build_title(state, autosave)) + 2;
+    let rect = crate::ui::copy_button::rect(area, title_width)?;
+    crate::ui::copy_button::render(f, rect, is_focused);
+    Some(rect)
+}
+
+fn render_preview(
     f: &mut Frame,
     area: Rect,
     state: &mut PreviewState,
@@ -950,6 +986,7 @@ pub fn render(
                 } else {
                     0
                 };
+                state.cached_visible_rows = (scroll_offset, visible_height);
 
                 // Render the block (border) first
                 f.render_widget(block, editor_area);
@@ -1089,6 +1126,7 @@ pub fn render(
                 content_area.height = content_area.height.saturating_sub(1);
             }
             let visible_height = content_area.height as usize;
+            state.cached_visible_rows = (scroll_offset, visible_height);
 
             // Render line numbers gutter (no current line in ReadOnly)
             render_gutter(
