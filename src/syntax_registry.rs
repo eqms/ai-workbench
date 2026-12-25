@@ -289,11 +289,7 @@ pub fn is_known_text_file(path: &Path, ss: &SyntaxSet) -> bool {
     }
 
     // 5. Prefix patterns
-    if lower_name.starts_with(".env") {
-        return true;
-    }
-
-    false
+    lower_name.starts_with(".env")
 }
 
 /// Get a human-readable display name for the file's language/type.
