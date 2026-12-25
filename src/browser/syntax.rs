@@ -90,7 +90,7 @@ pub fn text_to_html(
 ) -> Result<tempfile::NamedTempFile> {
     use std::io::Write;
 
-    let content = std::fs::read_to_string(path)?;
+    let content = crate::safe_read::read_document_lossy(path)?;
     let ss = SyntaxSet::load_defaults_newlines();
     let ts = ThemeSet::load_defaults();
 

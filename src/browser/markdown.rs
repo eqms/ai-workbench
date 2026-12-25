@@ -12,6 +12,16 @@ const FILE_PREVIEW_CSS: &str = "
         hr { border: none; border-top: 1px solid var(--border); margin: 2em 0; }
 ";
 
+/// The Markdown extensions of the browser pages: everything but wikilinks.
+///
+/// pulldown-cmark's wikilink code let a few hundred bytes grow into gigabytes
+/// (RUSTSEC-2026-0414, -0433), and the pages have no use for `[[…]]` — its
+/// target is a bare page name that resolves to nothing here.
+fn markdown_options() -> pulldown_cmark::Options {
+    use pulldown_cmark::Options;
+    Options::all() - Options::ENABLE_WIKILINKS
+}
+
 /// Convert a single markdown file to an HTML string without writing to disk.
 /// Returns (html_string, secure_temp_file).
 /// The `NamedTempFile` is created with O_EXCL but not yet written; content is
@@ -21,9 +31,9 @@ fn convert_single_md(
     doc: &DocumentConfig,
     project_name: &str,
 ) -> Result<(String, tempfile::NamedTempFile)> {
-    use pulldown_cmark::{html, Event, Options, Parser};
+    use pulldown_cmark::{html, Event, Parser};
 
-    let md_content = std::fs::read_to_string(md_path)?;
+    let md_content = crate::safe_read::read_document_lossy(md_path)?;
     let title = md_path
         .file_stem()
         .and_then(|s| s.to_str())
@@ -35,9 +45,7 @@ fn convert_single_md(
         .map(|p| p.to_path_buf())
         .unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
 
-    // Enable all markdown extensions
-    let options = Options::all();
-    let parser = Parser::new_ext(&md_content, options);
+    let parser = Parser::new_ext(&md_content, markdown_options());
     let events: Vec<Event> = parser.collect();
     let events = neutralize_raw_html(events);
     let events = inject_heading_ids(events);
@@ -92,9 +100,9 @@ pub(crate) fn markdown_fragment_keep_breaks(md: &str) -> String {
 }
 
 fn markdown_fragment_impl(md: &str, keep_breaks: bool) -> String {
-    use pulldown_cmark::{html, Event, Options, Parser};
+    use pulldown_cmark::{html, Event, Parser};
 
-    let events: Vec<Event> = Parser::new_ext(md, Options::all())
+    let events: Vec<Event> = Parser::new_ext(md, markdown_options())
         .map(|event| match event {
             Event::SoftBreak if keep_breaks => Event::HardBreak,
             other => other,
@@ -416,16 +424,37 @@ mod tests {
     use super::*;
 
     fn md_to_html_fragment(md: &str) -> String {
-        use pulldown_cmark::{html, Event, Options, Parser};
+        use pulldown_cmark::{html, Event, Parser};
 
-        let options = Options::all();
-        let parser = Parser::new_ext(md, options);
+        let parser = Parser::new_ext(md, markdown_options());
         let events: Vec<Event> = parser.collect();
         let events = neutralize_raw_html(events);
         let events = inject_heading_ids(events);
         let mut out = String::new();
         html::push_html(&mut out, events.into_iter());
         out
+    }
+
+    /// RUSTSEC-2026-0414: each `[[a|]]` doubled the parser's output, so a file
+    /// of a few hundred bytes took the whole workbench down. Sixteen are
+    /// enough to show it (1.2 MB) without endangering the test run.
+    #[test]
+    fn test_empty_wikilinks_do_not_blow_up_the_page() {
+        let md = "[[a|]] ".repeat(16);
+        assert!(markdown_fragment(&md).len() < 1_000);
+
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("README.md");
+        std::fs::write(&path, &md).unwrap();
+        let (html, _file) = convert_single_md(&path, &DocumentConfig::default(), "").unwrap();
+        assert!(html.len() < 200_000, "page has {} bytes", html.len());
+    }
+
+    #[test]
+    fn test_wikilinks_stay_plain_text() {
+        let html = markdown_fragment("see [[Page|label]] and [real](https://e.example)");
+        assert!(html.contains("[[Page|label]]"), "got: {html}");
+        assert!(html.contains("href=\"https://e.example\""), "got: {html}");
     }
 
     #[test]

@@ -63,27 +63,8 @@ impl App {
             MenuAction::DuplicateFile => {
                 if let Some(selected) = self.file_browser.selected_file() {
                     if selected.is_file() {
-                        // Generate duplicate name with counter
                         let parent = selected.parent().unwrap_or(&self.file_browser.current_dir);
-                        let stem = selected
-                            .file_stem()
-                            .map(|s| s.to_string_lossy().to_string())
-                            .unwrap_or_default();
-                        let ext = selected
-                            .extension()
-                            .map(|e| format!(".{}", e.to_string_lossy()))
-                            .unwrap_or_default();
-
-                        let mut counter = 1;
-                        let mut new_path;
-                        loop {
-                            let new_name = format!("{} - Duplikat {}{}", stem, counter, ext);
-                            new_path = parent.join(&new_name);
-                            if !new_path.exists() {
-                                break;
-                            }
-                            counter += 1;
-                        }
+                        let new_path = free_duplicate_path(&selected, parent);
 
                         if let Err(e) = std::fs::copy(&selected, &new_path) {
                             crate::update::log_update(&format!(
@@ -735,29 +716,18 @@ impl App {
         if !browser::can_preview_in_browser(path) {
             return;
         }
+        let (preview_path, temp_files) =
+            match browser::preview_source(path, &self.config.document, project_name) {
+                Ok(source) => source,
+                Err(e) => {
+                    self.set_open_flash(remote_open::OpenOutcome::Error(e.to_string()));
+                    return;
+                }
+            };
         // `is_temp` = the preview is an ephemeral /tmp conversion (Markdown/text
         // → HTML). PDFs/images are previewed from their real path directly.
-        let (preview_path, is_temp) = if browser::is_markdown(path) {
-            match browser::markdown_to_html(path, &self.config.document, project_name) {
-                Ok(handles) => {
-                    let primary = handles[0].path().to_path_buf();
-                    self.temp_preview_files.extend(handles);
-                    (primary, true)
-                }
-                Err(_) => (path.to_path_buf(), false),
-            }
-        } else if browser::can_syntax_highlight(path) {
-            match browser::text_to_html(path, &self.config.document, project_name) {
-                Ok(tmp) => {
-                    let p = tmp.path().to_path_buf();
-                    self.temp_preview_files.push(tmp);
-                    (p, true)
-                }
-                Err(_) => (path.to_path_buf(), false),
-            }
-        } else {
-            (path.to_path_buf(), false)
-        };
+        let is_temp = !temp_files.is_empty();
+        self.temp_preview_files.extend(temp_files);
 
         // Converted pages sit in a temp file with a random suffix; the page
         // server shows them under the source's name instead.
@@ -1135,6 +1105,61 @@ pub(crate) fn target_conflict(
     match (source.canonicalize(), target.canonicalize()) {
         (Ok(a), Ok(b)) if a == b => Some(TargetConflict::SameFile),
         _ => Some(TargetConflict::Exists),
+    }
+}
+
+/// The first free `<stem> - Duplikat <n><ext>` in `parent`.
+///
+/// A dangling symlink counts as taken: `exists()` would call it free, and the
+/// copy would then create the file the link points to, outside the project.
+fn free_duplicate_path(source: &std::path::Path, parent: &std::path::Path) -> std::path::PathBuf {
+    let stem = source
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let ext = source
+        .extension()
+        .map(|e| format!(".{}", e.to_string_lossy()))
+        .unwrap_or_default();
+    let mut counter = 1;
+    loop {
+        let path = parent.join(format!("{} - Duplikat {}{}", stem, counter, ext));
+        if path.symlink_metadata().is_err() {
+            return path;
+        }
+        counter += 1;
+    }
+}
+
+#[cfg(test)]
+mod duplicate_tests {
+    use super::free_duplicate_path;
+
+    #[test]
+    fn counts_up_past_existing_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("a.txt");
+        assert_eq!(
+            free_duplicate_path(&src, dir.path()),
+            dir.path().join("a - Duplikat 1.txt")
+        );
+        std::fs::write(dir.path().join("a - Duplikat 1.txt"), "").unwrap();
+        assert_eq!(
+            free_duplicate_path(&src, dir.path()),
+            dir.path().join("a - Duplikat 2.txt")
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_dangling_symlink_is_not_free() {
+        let dir = tempfile::tempdir().unwrap();
+        let link = dir.path().join("a - Duplikat 1.txt");
+        std::os::unix::fs::symlink(dir.path().join("outside"), &link).unwrap();
+        assert_eq!(
+            free_duplicate_path(&dir.path().join("a.txt"), dir.path()),
+            dir.path().join("a - Duplikat 2.txt")
+        );
     }
 }
 

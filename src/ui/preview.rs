@@ -10,6 +10,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tui_textarea::TextArea;
 
+use crate::safe_read::ReadRefusal;
 use crate::types::{EditorMode, SearchMode, SearchState};
 use crate::ui::syntax::SyntaxManager;
 
@@ -26,74 +27,24 @@ fn is_markdown_file(path: &Path) -> bool {
 /// edited and saved.
 const MAX_PREVIEW_BYTES: u64 = 5 * 1024 * 1024;
 
-/// Why a path is shown as a placeholder instead of its content.
-#[derive(Debug, PartialEq)]
-enum PreviewSkip {
-    Directory,
-    /// Device, FIFO or socket — reading would block or never end.
-    NotRegular,
-    TooLarge,
-    /// Unreadable, or not valid UTF-8.
-    Unreadable,
-}
-
-impl PreviewSkip {
-    fn placeholder(&self) -> String {
-        match self {
-            Self::Directory => "[Directory]".to_string(),
-            Self::NotRegular => {
-                "[Special file (device, FIFO or socket) — not previewed]".to_string()
-            }
-            Self::TooLarge => format!(
-                "[File too large to preview (over {} MB)]",
-                MAX_PREVIEW_BYTES / (1024 * 1024)
-            ),
-            Self::Unreadable => "[Binary or unreadable file]".to_string(),
+/// What the preview shows instead of the content of a file it did not read.
+fn skip_placeholder(skip: &ReadRefusal) -> String {
+    match skip {
+        ReadRefusal::Directory => "[Directory]".to_string(),
+        ReadRefusal::NotRegular => {
+            "[Special file (device, FIFO or socket) — not previewed]".to_string()
         }
+        ReadRefusal::TooLarge(max) => format!(
+            "[File too large to preview (over {} MB)]",
+            max / (1024 * 1024)
+        ),
+        ReadRefusal::Unreadable => "[Binary or unreadable file]".to_string(),
     }
 }
 
 /// Read a file for the preview without ever blocking the UI thread.
-///
-/// The file is opened with `O_NONBLOCK` and checked via `fstat` on the open
-/// handle, so a FIFO or device — say `README.md -> /dev/zero` in a cloned
-/// repository — is rejected before a single byte is read, and cannot be
-/// swapped in between a `stat` and the `open`. The read is capped with
-/// `take()` as well, because some regular files (`/proc`) report a size of 0.
-fn read_preview_text(path: &Path) -> Result<String, PreviewSkip> {
-    use std::io::Read;
-
-    let mut options = fs::OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(libc::O_NONBLOCK);
-    }
-    let file = match options.open(path) {
-        Ok(file) => file,
-        Err(_) if path.is_dir() => return Err(PreviewSkip::Directory),
-        Err(_) => return Err(PreviewSkip::Unreadable),
-    };
-    let meta = file.metadata().map_err(|_| PreviewSkip::Unreadable)?;
-    if meta.is_dir() {
-        return Err(PreviewSkip::Directory);
-    }
-    if !meta.is_file() {
-        return Err(PreviewSkip::NotRegular);
-    }
-    if meta.len() > MAX_PREVIEW_BYTES {
-        return Err(PreviewSkip::TooLarge);
-    }
-
-    let mut bytes = Vec::new();
-    file.take(MAX_PREVIEW_BYTES + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|_| PreviewSkip::Unreadable)?;
-    if bytes.len() as u64 > MAX_PREVIEW_BYTES {
-        return Err(PreviewSkip::TooLarge);
-    }
-    String::from_utf8(bytes).map_err(|_| PreviewSkip::Unreadable)
+fn read_preview_text(path: &Path) -> Result<String, ReadRefusal> {
+    crate::safe_read::read_regular_text(path, MAX_PREVIEW_BYTES)
 }
 
 #[derive(Debug)]
@@ -264,7 +215,7 @@ impl PreviewState {
                 }
             }
             Err(skip) => {
-                let placeholder = skip.placeholder();
+                let placeholder = skip_placeholder(&skip);
                 self.highlighted_lines = vec![Line::from(placeholder.clone())];
                 self.content = placeholder;
                 self.is_markdown = false;
@@ -1851,7 +1802,7 @@ mod tests {
         assert!(result.unwrap() > 0, "rendering produced no lines");
     }
 
-    use super::{read_preview_text, PreviewSkip, PreviewState, MAX_PREVIEW_BYTES};
+    use super::{read_preview_text, PreviewState, ReadRefusal, MAX_PREVIEW_BYTES};
     use crate::ui::syntax::SyntaxManager;
 
     #[test]
@@ -1868,16 +1819,19 @@ mod tests {
         let path = dir.path().join("big.log");
         let file = std::fs::File::create(&path).unwrap();
         file.set_len(MAX_PREVIEW_BYTES + 1).unwrap(); // sparse, costs no disk
-        assert_eq!(read_preview_text(&path), Err(PreviewSkip::TooLarge));
+        assert_eq!(
+            read_preview_text(&path),
+            Err(ReadRefusal::TooLarge(MAX_PREVIEW_BYTES))
+        );
     }
 
     #[test]
     fn directory_and_binary_get_placeholders() {
         let dir = tempfile::tempdir().unwrap();
-        assert_eq!(read_preview_text(dir.path()), Err(PreviewSkip::Directory));
+        assert_eq!(read_preview_text(dir.path()), Err(ReadRefusal::Directory));
         let bin = dir.path().join("x.bin");
         std::fs::write(&bin, [0xff, 0xfe, 0x00, 0x80]).unwrap();
-        assert_eq!(read_preview_text(&bin), Err(PreviewSkip::Unreadable));
+        assert_eq!(read_preview_text(&bin), Err(ReadRefusal::Unreadable));
     }
 
     /// A FIFO without a writer would block a plain `open`/`read` forever and
@@ -1889,7 +1843,7 @@ mod tests {
         let path = dir.path().join("pipe");
         let c_path = std::ffi::CString::new(path.to_str().unwrap()).unwrap();
         assert_eq!(unsafe { libc::mkfifo(c_path.as_ptr(), 0o600) }, 0);
-        assert_eq!(read_preview_text(&path), Err(PreviewSkip::NotRegular));
+        assert_eq!(read_preview_text(&path), Err(ReadRefusal::NotRegular));
     }
 
     /// `README.md -> /dev/zero` in a cloned repository would otherwise be read
@@ -1900,7 +1854,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let link = dir.path().join("README.md");
         std::os::unix::fs::symlink("/dev/zero", &link).unwrap();
-        assert_eq!(read_preview_text(&link), Err(PreviewSkip::NotRegular));
+        assert_eq!(read_preview_text(&link), Err(ReadRefusal::NotRegular));
     }
 
     #[test]

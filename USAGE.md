@@ -76,7 +76,7 @@ Drag pane borders to resize interactively. Changes are saved automatically.
 | Double-click | Expand/collapse directory (`file_browser.double_click_ms`, default 300) |
 | . | Toggle hidden files |
 | o | Open in browser |
-| O | Open the selected directory in Finder |
+| O | Open the selected directory in Finder (a folder with an extension, e.g. `.app`, is only shown there, not started) |
 | F9 → g | Go to path |
 
 New files and directories (F9 → n / N) are created in the selected directory,
@@ -784,7 +784,7 @@ Ziehen Sie Bereichsgrenzen zum interaktiven Ändern der Größe. Änderungen wer
 | Doppelklick | Ordner auf-/zuklappen (`file_browser.double_click_ms`, Standard 300) |
 | . | Versteckte Dateien umschalten |
 | o | Im Browser öffnen |
-| O | Markierten Ordner im Finder öffnen |
+| O | Markierten Ordner im Finder öffnen (ein Ordner mit Endung, z. B. `.app`, wird dort nur gezeigt, nicht gestartet) |
 | F9 → g | Zu Pfad springen |
 
 Neue Dateien und Ordner (F9 → n / N) entstehen im markierten Ordner bzw. neben

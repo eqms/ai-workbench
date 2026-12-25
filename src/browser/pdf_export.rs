@@ -51,8 +51,40 @@ pub fn export_markdown(
 
 /// Simple Markdown copy export
 fn export_as_markdown(source: &Path, target: &Path) -> Result<PathBuf> {
-    std::fs::copy(source, target)?;
+    let content = crate::safe_read::read_regular(source, crate::safe_read::MAX_DOCUMENT_BYTES)
+        .map_err(|e| anyhow::anyhow!("{} {}", source.display(), e))?;
+    write_export(target, &content)?;
     Ok(target.to_path_buf())
+}
+
+/// Write an exported file, replacing whatever is at `target`.
+///
+/// A batch export writes predictable names into the browsed folder. A hostile
+/// repository can put a symlink there, and writing through it would overwrite a
+/// file of the user — with text of the attacker's choice for a Markdown export.
+/// So the content goes to a temp file next to the target and is renamed onto
+/// it, which replaces the link itself.
+pub(crate) fn write_export(target: &Path, content: &[u8]) -> Result<()> {
+    use std::io::Write;
+
+    let dir = match target.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    };
+    std::fs::create_dir_all(dir)?;
+    let mut builder = tempfile::Builder::new();
+    builder.prefix(".export-");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        // Temp files are private by default; an export gets the usual mode
+        // (the umask still applies).
+        builder.permissions(std::fs::Permissions::from_mode(0o666));
+    }
+    let mut file = builder.tempfile_in(dir)?;
+    file.write_all(content)?;
+    file.persist(target)?;
+    Ok(())
 }
 
 /// Resolve the effective export directory
@@ -192,6 +224,55 @@ mod tests {
             !path.exists(),
             "file must be deleted after NamedTempFile drops"
         );
+    }
+
+    #[test]
+    fn test_export_replaces_an_earlier_export() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("new/out.md");
+        write_export(&target, b"first, longer").unwrap();
+        write_export(&target, b"second").unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"second");
+        // No temp file stays behind.
+        let entries = std::fs::read_dir(target.parent().unwrap()).unwrap();
+        assert_eq!(entries.count(), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_export_never_writes_through_a_symlink() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("README.md");
+        std::fs::write(&source, "export").unwrap();
+        let options = |format| ExportOptions {
+            title: "t".to_string(),
+            author: "a".to_string(),
+            date: "d".to_string(),
+            format,
+        };
+        #[allow(unused_mut)]
+        let mut formats = vec![ExportFormat::Markdown];
+        #[cfg(feature = "pdf-export")]
+        formats.push(ExportFormat::Pdf);
+        for format in formats {
+            let existing = dir.path().join("zshrc");
+            std::fs::write(&existing, "original").unwrap();
+            let missing = dir.path().join("zshenv");
+            for victim in [&existing, &missing] {
+                let target = dir.path().join("out");
+                let _ = std::fs::remove_file(&target);
+                symlink(victim, &target).unwrap();
+                export_markdown(&source, &target, &options(format), &Default::default()).unwrap();
+                let meta = target.symlink_metadata().unwrap();
+                assert!(meta.is_file(), "the link was not replaced");
+                assert_eq!(meta.permissions().mode() & 0o600, 0o600);
+                assert_ne!(meta.permissions().mode() & 0o044, 0, "export is private");
+            }
+            assert_eq!(std::fs::read_to_string(&existing).unwrap(), "original");
+            assert!(!missing.exists());
+        }
     }
 
     #[test]

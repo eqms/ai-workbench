@@ -1,5 +1,45 @@
 # Release Notes
 
+## Version 1.26.1 (25.12.2026)
+
+Security release: opening, exporting or ignoring files of an untrusted repository can no longer run code, write outside the project or exhaust the memory. Updating is recommended for everyone who browses foreign repositories.
+
+### Security
+
+- **[FIX] A tiny Markdown file could exhaust the memory** (RUSTSEC-2026-0414,
+  RUSTSEC-2026-0433). A few hundred bytes of `[[a|]]` grew into gigabytes in
+  the `o` preview and the reader view and took all panes down.
+  `pulldown-cmark` is updated, and the browser pages no longer parse
+  wikilinks: `[[Page]]` is shown as plain text.
+- **[FIX] Markdown could run Typst code in the PDF export.** Inline code with
+  backticks, text directly after a link and comment characters could reach
+  Typst's code mode and read files next to the document into the PDF. All of
+  it is text now, and a document can load nothing but image files.
+- **[FIX] The `o` preview never opens the original file as a fallback.** If a
+  page could not be generated, the file went to the system's default
+  application, which for a script can be its interpreter. The type is also
+  checked on the target of a symlink: `manual.pdf -> run.command` was started.
+- **[FIX] `O` no longer starts an application bundle.** On macOS a folder with
+  an extension, such as `.app`, is shown in Finder instead of opened.
+- **[FIX] Exports replace a symlink instead of writing through it.** The batch
+  export writes predictable names into the browsed folder; a prepared symlink
+  could redirect it to a file in the home directory.
+- **[FIX] "Add to .gitignore" and "Duplicate" no longer follow symlinks** out
+  of the project. File names with control characters are refused for
+  `.gitignore`.
+- **[FIX] Devices, FIFOs and oversized files are refused everywhere**, not
+  only in the preview pane: browser pages and exports (20 MB), page server
+  and terminal transfer. `README.md -> /dev/zero` used to end in an
+  out-of-memory crash.
+
+### Changed
+
+- **[CHG] Files that are not UTF-8 are shown in the `o` preview**, with
+  replacement characters for the bytes that cannot be decoded.
+- **[CHG] Dependencies updated**; `cargo audit` reports no vulnerabilities.
+  `self_update` 1.4 brings a new signature library, checked against signed
+  and unsigned releases.
+
 ## Version 1.26.0 (07.12.2026)
 
 The AI pane's Copy dialog copies structured code blocks or just the agent's answer, and says what it copied.

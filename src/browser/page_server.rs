@@ -115,21 +115,10 @@ pub fn serve_file(
 }
 
 /// Read at most [`MAX_PAGE_BYTES`]; a larger file is refused before it is
-/// read into memory.
+/// read into memory, a device or FIFO before it is read at all.
 fn read_limited(path: &Path) -> Result<Vec<u8>, String> {
-    let err = |e: std::io::Error| format!("read {}: {}", path.display(), e);
-    let file = std::fs::File::open(path).map_err(err)?;
-    let mut body = Vec::new();
-    file.take(MAX_PAGE_BYTES as u64 + 1)
-        .read_to_end(&mut body)
-        .map_err(err)?;
-    if body.len() > MAX_PAGE_BYTES {
-        return Err(format!(
-            "file too large to serve (over {} MiB)",
-            MAX_PAGE_BYTES / 1024 / 1024
-        ));
-    }
-    Ok(body)
+    crate::safe_read::read_regular(path, MAX_PAGE_BYTES as u64)
+        .map_err(|e| format!("{} {}", path.display(), e))
 }
 
 /// The port the server listens on, once it runs.

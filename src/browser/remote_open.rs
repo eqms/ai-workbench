@@ -181,13 +181,8 @@ pub fn open_or_transfer_named(
 
 /// Read `path` and write its iTerm2 transfer sequence(s) to the host stdout.
 fn transfer_file(path: &Path) -> Result<(), String> {
-    let content = std::fs::read(path).map_err(|e| format!("read {}: {}", path.display(), e))?;
-    if content.len() > iterm_transfer::MAX_TRANSFER_BYTES {
-        return Err(format!(
-            "file too large for terminal transfer ({} bytes)",
-            content.len()
-        ));
-    }
+    let content = crate::safe_read::read_regular(path, iterm_transfer::MAX_TRANSFER_BYTES as u64)
+        .map_err(|e| format!("{} {}", path.display(), e))?;
     let name = path
         .file_name()
         .and_then(|n| n.to_str())

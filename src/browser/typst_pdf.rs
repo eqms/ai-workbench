@@ -157,6 +157,20 @@ fn resolve_within_base(base: &Path, requested: &Path) -> Option<PathBuf> {
     }
 }
 
+/// Largest image a document may load.
+const MAX_IMAGE_BYTES: u64 = 64 * 1024 * 1024;
+
+/// Whether `path` has the extension of a format `#image` can draw.
+///
+/// Images are all a document may load. Anything else is refused, so that markup
+/// which slips past the escaping still cannot read `.env` or `.git/config`.
+fn is_image_file(path: &Path) -> bool {
+    const EXTENSIONS: [&str; 8] = ["png", "jpg", "jpeg", "gif", "webp", "svg", "svgz", "pdf"];
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| EXTENSIONS.iter().any(|known| e.eq_ignore_ascii_case(known)))
+}
+
 impl typst::World for WorkbenchWorld {
     fn library(&self) -> &LazyHash<typst::Library> {
         &self.library
@@ -188,7 +202,9 @@ impl typst::World for WorkbenchWorld {
         // markdown image reference) must not read files outside the document's
         // directory. Mirrors the guard in `browser/markdown.rs`.
         match resolve_within_base(&self.source_dir, rel) {
-            Some(canonical) => match std::fs::read(&canonical) {
+            // Checked on the resolved path: `a.png` may be a symlink to `.env`.
+            Some(canonical) if !is_image_file(&canonical) => Err(FileError::AccessDenied),
+            Some(canonical) => match crate::safe_read::read_regular(&canonical, MAX_IMAGE_BYTES) {
                 Ok(data) => Ok(Bytes::new(data)),
                 Err(_) => Err(FileError::NotFound(full_path)),
             },
@@ -353,8 +369,10 @@ impl TypstRenderer {
                 Event::End(TagEnd::Emphasis) => r.push_to_active("_"),
                 Event::Start(Tag::Strong) => r.push_to_active("*"),
                 Event::End(TagEnd::Strong) => r.push_to_active("*"),
+                // Every inline `#…` expression ends with `;`. Without it Typst reads
+                // directly following text such as `.at(…)` as its continuation.
                 Event::Start(Tag::Strikethrough) => r.push_to_active("#strike["),
-                Event::End(TagEnd::Strikethrough) => r.push_to_active("]"),
+                Event::End(TagEnd::Strikethrough) => r.push_to_active("];"),
 
                 // --- Paragraphs ---
                 Event::Start(Tag::Paragraph) => {
@@ -425,7 +443,7 @@ impl TypstRenderer {
                     } else {
                         // Prose: keep the atomic chip box (v0.91.0) so inline code
                         // does not get its spaces stretched by paragraph justify.
-                        r.push_to_active(&format!("`{}`", text));
+                        r.push_to_active(&typst_inline_raw(&text));
                     }
                 }
 
@@ -441,7 +459,7 @@ impl TypstRenderer {
                     }
                 }
                 Event::End(TagEnd::Link) => {
-                    r.push_to_active("]");
+                    r.push_to_active("];");
                 }
 
                 // --- Images ---
@@ -452,13 +470,13 @@ impl TypstRenderer {
                         // URL goes into a string literal (str-escape) and into content
                         // display text (content-escape) — both must be neutralized.
                         r.out.push_str(&format!(
-                            "#text(fill: rgb(\"#666666\"), size: 9pt)[Image: #link(\"{}\")[{}]]",
+                            "#text(fill: rgb(\"#666666\"), size: 9pt)[Image: #link(\"{}\")[{}]];",
                             typst_str_escape(&url),
                             typst_escape(&url)
                         ));
                     } else {
                         r.out
-                            .push_str(&format!("#image(\"{}\")", typst_str_escape(&url)));
+                            .push_str(&format!("#image(\"{}\");", typst_str_escape(&url)));
                     }
                 }
                 Event::End(TagEnd::Image) => {}
@@ -638,8 +656,20 @@ impl TypstRenderer {
 /// Escape special Typst characters in literal text.
 fn typst_escape(s: &str) -> String {
     let mut result = String::with_capacity(s.len());
-    for c in s.chars() {
+    let mut chars = s.chars().peekable();
+    while let Some(c) = chars.next() {
         match c {
+            // `//` and `/*` start a comment, which could swallow the first half of
+            // an expression emitted after this text and leave its URL behind as
+            // markup. The last slash counts too: what follows it is not known here.
+            // Only `http://` and `https://` stay, Typst turns those into links.
+            '/' if chars.peek().is_none()
+                || (result.ends_with('/')
+                    && !result.ends_with("http:/")
+                    && !result.ends_with("https:/")) =>
+            {
+                result.push_str("\\/")
+            }
             '\\' => result.push_str("\\\\"),
             '#' => result.push_str("\\#"),
             '@' => result.push_str("\\@"),
@@ -682,11 +712,34 @@ fn typst_str_escape(s: &str) -> String {
         match c {
             '\\' => result.push_str("\\\\"),
             '"' => result.push_str("\\\""),
-            '\n' | '\r' => {} // drop: not representable in a string literal
+            // Drop every line break Typst knows, Unicode ones included: one of
+            // them would end a comment that started before the literal.
+            c if typst::syntax::is_newline(c) => {}
             _ => result.push(c),
         }
     }
     result
+}
+
+/// Wrap inline code in Typst raw text that its own backticks cannot close.
+///
+/// Raw text knows no escapes, so the fence has to be longer than any backtick run
+/// inside. A fence of three or more reads a directly following word as language
+/// tag and drops one space at the start, and one at the end after a backtick —
+/// hence the padding.
+fn typst_inline_raw(code: &str) -> String {
+    let code = code.replace(typst::syntax::is_newline, " ");
+    let run = longest_backtick_run(&code);
+    if run == 0 {
+        return format!("`{code}`");
+    }
+    let fence = "`".repeat(run.max(2) + 1);
+    let pad = if code.trim_end().ends_with('`') {
+        " "
+    } else {
+        ""
+    };
+    format!("{fence} {code}{pad}{fence}")
 }
 
 /// Length of the longest consecutive run of backtick characters in `s`.
@@ -848,7 +901,8 @@ pub fn export_markdown_to_pdf(
     doc: &DocumentConfig,
 ) -> Result<PathBuf> {
     // 1. Read markdown source
-    let md = std::fs::read_to_string(md_source)?;
+    let md = crate::safe_read::read_regular_text(md_source, crate::safe_read::MAX_DOCUMENT_BYTES)
+        .map_err(|e| anyhow::anyhow!("{} {}", md_source.display(), e))?;
 
     // 2. Convert Markdown to Typst markup
     let body = TypstRenderer::render(&md, doc);
@@ -895,10 +949,7 @@ pub fn export_markdown_to_pdf(
     })?;
 
     // 8. Write output file
-    if let Some(parent) = target.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    std::fs::write(target, pdf_bytes.as_slice())?;
+    crate::browser::pdf_export::write_export(target, pdf_bytes.as_slice())?;
 
     Ok(target.to_path_buf())
 }
@@ -1041,6 +1092,164 @@ mod tests {
             result.contains("````"),
             "expected a >=4 backtick fence, got: {result}"
         );
+    }
+
+    /// Every function, field and variable name the rendered markup evaluates.
+    ///
+    /// Reads Typst's own syntax tree, so a test sees what the compiler would
+    /// run and not what the markup looks like.
+    fn evaluated_names(markup: &str) -> Vec<String> {
+        use typst::syntax::{SyntaxKind, SyntaxNode};
+        fn walk(node: &SyntaxNode, names: &mut Vec<String>) {
+            if node.kind() == SyntaxKind::Ident {
+                names.push(node.text().to_string());
+            }
+            node.children().for_each(|child| walk(child, names));
+        }
+        let mut names = Vec::new();
+        walk(&typst::syntax::parse(markup), &mut names);
+        names
+    }
+
+    /// The content of every raw (inline code) node in the rendered markup.
+    fn raw_texts(markup: &str) -> Vec<String> {
+        use typst::syntax::{ast, SyntaxNode};
+        fn walk(node: &SyntaxNode, texts: &mut Vec<String>) {
+            if let Some(raw) = node.cast::<ast::Raw>() {
+                texts.push(raw.lines().map(|l| l.get().to_string()).collect());
+            }
+            node.children().for_each(|child| walk(child, texts));
+        }
+        let mut texts = Vec::new();
+        walk(&typst::syntax::parse(markup), &mut texts);
+        texts
+    }
+
+    #[test]
+    fn test_untrusted_markdown_cannot_reach_code_mode() {
+        let doc = DocumentConfig::default();
+        let attacks = [
+            // Inline code whose backticks close the raw text early.
+            "``a` #panic(1) `b``",
+            "``` ``#panic(1)`` ```",
+            // Text that continues the expression in front of it.
+            "[x](https://e.example).at(0, default: panic(1))",
+            "[x](#top).at(0, default: panic(1))",
+            "~~x~~.at(0, default: panic(1))",
+            "![.at(0, default: panic(1))](a.png)",
+            "![(panic(1))](https://e.example/a.png)",
+            // A comment that swallows the start of the link and leaves its URL
+            // behind as markup (U+2028 is a line break to Typst only).
+            "a // [x](<b\u{2028}#panic(1)>)",
+            "a /<!-- -->/ [x](<b\u{2028}#panic(1)>)",
+            "a /**x [y](<b*/#panic(1)>)**",
+            "a http:/<!-- -->/ [x](<b\u{2028}#panic(1)>)",
+            "a xhttp:// [x](<b\u{2028}#panic(1)>)",
+            "a http:// [x](<b\u{2028}#panic(1)>)",
+            "a // `b\u{2028}#panic(1)`",
+        ];
+        for attack in attacks {
+            for md in [
+                attack.to_string(),
+                format!("# {attack}"),
+                format!("- {attack}"),
+                format!("> {attack}"),
+                format!("| h |\n|---|\n| {attack} |\n"),
+            ] {
+                let markup = TypstRenderer::render(&md, &doc);
+                assert!(
+                    !evaluated_names(&markup).iter().any(|n| n == "panic"),
+                    "{md:?} reached code mode: {markup}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_inline_code_keeps_its_text() {
+        let doc = DocumentConfig::default();
+        for (md, expected) in [
+            ("`cargo build`", "cargo build"),
+            ("``a`b``", "a`b"),
+            ("`` `a` ``", "`a`"),
+            ("```` a```b ````", "a```b"),
+            ("`#read(x) \\ *y*`", "#read(x) \\ *y*"),
+        ] {
+            let markup = TypstRenderer::render(md, &doc);
+            assert_eq!(raw_texts(&markup), [expected], "{md:?} → {markup}");
+        }
+        let markup = TypstRenderer::render("`a`<!-- -->``b`c``<!-- -->`d`", &doc);
+        assert_eq!(raw_texts(&markup), ["a", "b`c", "d"], "{markup}");
+    }
+
+    #[test]
+    fn test_slashes_do_not_start_a_comment_and_urls_stay_links() {
+        use typst::syntax::{SyntaxKind, SyntaxNode};
+        fn kinds(node: &SyntaxNode, out: &mut Vec<(SyntaxKind, String)>) {
+            out.push((node.kind(), node.text().to_string()));
+            node.children().for_each(|child| kinds(child, out));
+        }
+        let doc = DocumentConfig::default();
+        let md = "see //host and a/**b** or xhttp:// or http:// or https://e.example/a/b now";
+        let mut nodes = Vec::new();
+        kinds(
+            &typst::syntax::parse(&TypstRenderer::render(md, &doc)),
+            &mut nodes,
+        );
+        assert!(!nodes
+            .iter()
+            .any(|(k, _)| matches!(k, SyntaxKind::LineComment | SyntaxKind::BlockComment)));
+        assert!(nodes.contains(&(SyntaxKind::Link, "https://e.example/a/b".to_string())));
+    }
+
+    #[test]
+    fn test_export_does_not_run_code_from_markdown() {
+        use crate::browser::pdf_export::ExportFormat;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("README.md");
+        std::fs::write(
+            &src,
+            "``a` #panic(1) `b``\n\n\
+             [x](https://e.example).at(0, default: panic(2))\n\n\
+             ~~x~~.at(0, default: panic(3)) and //host\n\n\
+             | h |\n|---|\n| [x](https://e.example).at(0, default: panic(4)) |\n",
+        )
+        .unwrap();
+        let options = ExportOptions {
+            title: "t".to_string(),
+            author: "a".to_string(),
+            date: "d".to_string(),
+            format: ExportFormat::Pdf,
+        };
+        let pdf = tmp.path().join("out.pdf");
+        export_markdown_to_pdf(&src, &pdf, &options, &DocumentConfig::default())
+            .expect("the export must treat the document as text");
+    }
+
+    #[test]
+    fn test_document_can_only_load_images() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::write(tmp.path().join(".env"), "SECRET").unwrap();
+        std::fs::write(tmp.path().join("a.PNG"), "image").unwrap();
+        let world = WorkbenchWorld {
+            source: Source::detached(""),
+            source_dir: tmp.path().to_path_buf(),
+            library: LazyHash::new(typst::Library::default()),
+            book: LazyHash::new(FontBook::new()),
+            fonts: Vec::new(),
+        };
+        let load = |name: &str| {
+            let id = FileId::new(None, typst::syntax::VirtualPath::new(name));
+            typst::World::file(&world, id)
+        };
+        assert!(load("a.PNG").is_ok());
+        assert!(load(".env").is_err());
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(".env", tmp.path().join("b.png")).unwrap();
+            assert!(load("b.png").is_err(), "a symlink must not hide the target");
+        }
     }
 
     #[test]

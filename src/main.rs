@@ -11,6 +11,7 @@ pub mod image_paste;
 pub mod input;
 pub mod keymap_check;
 pub mod program_status;
+pub mod safe_read;
 pub mod session;
 pub mod setup;
 pub mod syntax_registry;

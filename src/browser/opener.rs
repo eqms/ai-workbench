@@ -58,13 +58,28 @@ pub fn open_file(path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// The `open` arguments that show `dir` in Finder without starting it.
+///
+/// To macOS a directory with an extension can be a bundle: `open Evil.app`
+/// runs it, and so does `open -a Finder Evil.app`. Such a directory is only
+/// revealed in its parent folder. `dir` must be resolved already, or a link
+/// without extension would hide the bundle.
+#[cfg(target_os = "macos")]
+fn finder_args(dir: &Path) -> Vec<&std::ffi::OsStr> {
+    let mut args = vec![dir.as_os_str()];
+    if dir.extension().is_some() {
+        args.insert(0, "-R".as_ref());
+    }
+    args
+}
+
 /// Opens a directory in the system file manager
 pub fn open_in_file_manager(path: &Path) -> Result<()> {
     let path = resolve_for_arg(path);
 
     #[cfg(target_os = "macos")]
     {
-        detached(std::process::Command::new("open").arg(&path)).spawn()?;
+        detached(std::process::Command::new("open").args(finder_args(&path))).spawn()?;
     }
 
     #[cfg(target_os = "linux")]
@@ -80,37 +95,39 @@ pub fn open_in_file_manager(path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Whether a browser or viewer displays this file type as it is.
+fn is_viewer_type(path: &Path) -> bool {
+    const TYPES: [&str; 9] = [
+        "html", "htm", "pdf", "png", "jpg", "jpeg", "gif", "svg", "webp",
+    ];
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| TYPES.iter().any(|known| e.eq_ignore_ascii_case(known)))
+}
+
 /// Check if file can be previewed in browser/external viewer
 pub fn can_preview_in_browser(path: &Path) -> bool {
-    let ext = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(|e| e.to_lowercase());
+    is_viewer_type(path)
+        || path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| matches!(e.to_lowercase().as_str(), "md" | "markdown" | "mdown" | "mkd"))
+        // Text files that can be syntax-highlighted
+        || crate::browser::syntax::can_syntax_highlight(path)
+}
 
-    // Native browser/viewer types
-    if matches!(
-        ext.as_deref(),
-        Some(
-            "html"
-                | "htm"
-                | "md"
-                | "markdown"
-                | "mdown"
-                | "mkd"
-                | "pdf"
-                | "png"
-                | "jpg"
-                | "jpeg"
-                | "gif"
-                | "svg"
-                | "webp"
-        )
-    ) {
-        return true;
-    }
-
-    // Text files that can be syntax-highlighted
-    crate::browser::syntax::can_syntax_highlight(path)
+/// Whether the original file may go to the system's default application.
+///
+/// The type is checked on the resolved path, because that is what gets opened:
+/// `manual.pdf -> run.command` in a cloned repository would otherwise be
+/// started as a script. HTML and SVG are out as well: they are shown as source
+/// code, and a link named `manual.pdf` must not get their scripts to run.
+pub fn is_safe_to_open(path: &Path) -> bool {
+    path.canonicalize().is_ok_and(|real| {
+        real.is_file()
+            && is_viewer_type(&real)
+            && !crate::browser::syntax::can_syntax_highlight(&real)
+    })
 }
 
 /// Validate that a program name contains only safe characters.
@@ -190,6 +207,21 @@ mod tests {
         std::fs::write(&file_path, b"test").expect("write test file");
         let resolved = resolve_for_arg(&file_path);
         assert!(resolved.is_absolute(), "got: {:?}", resolved);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn test_a_bundle_is_revealed_and_not_started() {
+        let args = |p: &str| -> Vec<String> {
+            finder_args(Path::new(p))
+                .iter()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect()
+        };
+        assert_eq!(args("/r/src"), ["/r/src"]);
+        assert_eq!(args("/r/.config"), ["/r/.config"]);
+        assert_eq!(args("/r/Evil.app"), ["-R", "/r/Evil.app"]);
+        assert_eq!(args("/r/x.prefPane"), ["-R", "/r/x.prefPane"]);
     }
 
     #[test]
