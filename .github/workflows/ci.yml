@@ -3,6 +3,17 @@ name: CI
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [main]
+  # Weekly, because new security advisories appear without a push.
+  # GitHub switches schedules off after 60 days without repository activity.
+  schedule:
+    - cron: '17 5 * * 1'
+
+# A newer push makes the run of the previous one pointless.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -91,10 +102,20 @@ jobs:
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
 
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
+
+      # Called directly instead of through rustsec/audit-check: on a schedule
+      # that action opens a GitHub issue per advisory, unmaintained crates
+      # included, and needs write permissions for it.
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --version 0.22.2 --locked
+
       - name: Run security audit
-        uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+        run: cargo audit
 
   deny:
     name: Dependency Check (cargo-deny)

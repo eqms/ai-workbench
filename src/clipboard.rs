@@ -134,9 +134,18 @@ fn is_executable(path: &std::path::Path) -> bool {
 /// executable bit set are returned. This prevents a non-executable file on PATH
 /// (e.g. a 0644 stub) from being selected and causing a "Permission denied"
 /// error at subprocess spawn time with no clear diagnostic.
+///
+/// On Windows `git` also finds `git.exe`, and prefers it, as spawning does.
 pub fn which(name: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     for dir in std::env::split_paths(&path) {
+        #[cfg(windows)]
+        {
+            let exe = dir.join(format!("{name}.exe"));
+            if exe.is_file() {
+                return Some(exe);
+            }
+        }
         let candidate = dir.join(name);
         if candidate.is_file() {
             #[cfg(unix)]
