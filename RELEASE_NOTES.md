@@ -1,5 +1,22 @@
 # Release Notes
 
+## Version 1.26.2 (28.12.2026)
+
+Fixes the lookup of installed programs on Windows. Nothing changes on macOS and Linux.
+
+### Fixed
+
+- **[FIX] Windows: programs on the `PATH` are found without typing `.exe`.**
+  The lookup searched for `claude` but not for `claude.exe`, so the daily
+  Claude update was skipped and the setup wizard could not show where a
+  program is installed.
+
+### Changed
+
+- **[CHG] The automated checks also run on every push to `main` and once a
+  week**, so a new security advisory for a dependency is noticed without a
+  code change.
+
 ## Version 1.26.1 (25.12.2026)
 
 Security release: opening, exporting or ignoring files of an untrusted repository can no longer run code, write outside the project or exhaust the memory. Updating is recommended for everyone who browses foreign repositories.
